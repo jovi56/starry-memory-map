@@ -24,8 +24,8 @@ if ($status) {
   git commit -m "chore: update starry memory map for free cloud deployment"
 }
 
-$existingOrigin = git remote get-url origin 2>$null
-if ($LASTEXITCODE -eq 0 -and $existingOrigin) {
+$remotes = git remote
+if ($remotes -contains "origin") {
   git remote set-url origin $RepoUrl
 } else {
   git remote add origin $RepoUrl
