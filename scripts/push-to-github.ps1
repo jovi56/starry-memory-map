@@ -35,4 +35,4 @@ git branch -M main
 git push -u origin main
 
 Write-Host ""
-Write-Host "推送成功！现在打开 https://dashboard.render.com/blueprint 选中此仓库即可 0 元免费一键上线。" -ForegroundColor Green
+Write-Host "Push succeeded! Open https://dashboard.render.com/blueprint to deploy on Render Free." -ForegroundColor Green
