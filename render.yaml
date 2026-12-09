@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: starry-memory-map
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: 3001
+      - key: DATA_DIR
+        value: /data
+      - key: JWT_SECRET
+        generateValue: true
+      # 可选：填写高德 Web 服务 Key 获得商铺/村委级精细 POI 检索
+      # - key: AMAP_KEY
+      #   sync: false

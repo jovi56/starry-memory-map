@@ -1,0 +1,1253 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Camera,
+  Compass,
+  Dices,
+  Globe2,
+  HeartHandshake,
+  Hourglass,
+  Lock,
+  LogIn,
+  MapPin,
+  Play,
+  Share2,
+  Sparkles,
+  Star,
+  UserPlus,
+} from 'lucide-react';
+import { api, createRealtimeSocket, getToken, setToken } from './api/client';
+import type {
+  CityGlow,
+  ConstellationConfig,
+  LocationCandidate,
+  Marker,
+  MarkerReactions,
+  ReplayRenderState,
+  SharePreviewResponse,
+  TabKey,
+  TimeCapsuleItem,
+  User,
+  UserStats,
+  World,
+} from './types';
+import { StarryCanvas } from './components/StarryCanvas';
+import { AuthView } from './components/AuthView';
+import { ChinaStarMap, type MapRegionMode } from './components/ChinaStarMap';
+import { outOfChina } from './utils/coordTransform';
+import { TopWorldSwitcher } from './components/TopWorldSwitcher';
+import { BottomSearchBar } from './components/BottomSearchBar';
+import { BottomNavBar } from './components/BottomNavBar';
+import { AddMarkerModal, type PendingLocation } from './components/AddMarkerModal';
+import { MarkerDetailSheet } from './components/MarkerDetailSheet';
+import { CityMemoryCardModal, type PosterTemplateType } from './components/CityMemoryCardModal';
+import { FriendsTab } from './components/FriendsTab';
+import { MessagesTab } from './components/MessagesTab';
+import { ProfileTab } from './components/ProfileTab';
+import { QuickJoinModal } from './components/QuickJoinModal';
+import { OverlapCompareModal } from './components/OverlapCompareModal';
+import { JourneyReplayOverlay } from './components/JourneyReplayOverlay';
+import { GeoQuizModal } from './components/GeoQuizModal';
+import { ExifBatchLightModal } from './components/ExifBatchLightModal';
+import { ConstellationOverlay } from './components/ConstellationOverlay';
+import { MeteorShowerOverlay } from './components/MeteorShowerOverlay';
+import { WishlistWheelModal } from './components/WishlistWheelModal';
+import { TimeCapsuleModal } from './components/TimeCapsuleModal';
+
+const EMPTY_STATS: UserStats = {
+  litCities: 0,
+  visitedCount: 0,
+  wishlistCount: 0,
+  customWorldCount: 0,
+  friendCount: 0,
+};
+
+interface PosterModalState {
+  city?: string | null;
+  markerId?: number | null;
+  template?: PosterTemplateType;
+}
+
+export function App() {
+  const [booting, setBooting] = useState(true);
+  const [user, setUser] = useState<User | null>(null);
+  const [stats, setStats] = useState<UserStats>(EMPTY_STATS);
+  const [activeTab, setActiveTab] = useState<TabKey>('home');
+
+  // Guest preview & deep-link state (Zero-login WeChat Moments entry!)
+  const [guestPreview, setGuestPreview] = useState<SharePreviewResponse | null>(null);
+  const [showFullLoginModal, setShowFullLoginModal] = useState(false);
+  const [quickJoinState, setQuickJoinState] = useState<{
+    hint: string;
+    afterAuth?: () => void;
+  } | null>(null);
+  const pendingFocusMarkerIdRef = useRef<number | null>(null);
+  const pendingOpenQuizRef = useRef(false);
+  const initialShareParamsRef = useRef<{ world: string | null; uid: string | null; marker: string | null }>({
+    world: null,
+    uid: null,
+    marker: null,
+  });
+
+  // Multi-world state
+  const [myMainWorld, setMyMainWorld] = useState<World | null>(null);
+  const [myMainVisitedCities, setMyMainVisitedCities] = useState<string[]>([]);
+  const [customWorlds, setCustomWorlds] = useState<World[]>([]);
+  const [activeWorld, setActiveWorld] = useState<World | null>(null);
+
+  // Active world markers, glow & time capsules
+  const [mapRegion, setMapRegion] = useState<MapRegionMode>('china');
+  const [markers, setMarkers] = useState<Marker[]>([]);
+  const [cityGlow, setCityGlow] = useState<CityGlow[]>([]);
+  const [capsules, setCapsules] = useState<TimeCapsuleItem[]>([]);
+  const [canEditActive, setCanEditActive] = useState(true);
+  const [selectedMarker, setSelectedMarker] = useState<Marker | null>(null);
+  const [focusTarget, setFocusTarget] = useState<{ lng: number; lat: number; zoom?: number; ts: number } | null>(null);
+  const [previewLocation, setPreviewLocation] = useState<LocationCandidate | null>(null);
+
+  // Modals, P2 Replay & Combinations A/B/C/D
+  const [pendingLocation, setPendingLocation] = useState<PendingLocation | null>(null);
+  const [posterModal, setPosterModal] = useState<PosterModalState | null>(null);
+  const [showOverlapModal, setShowOverlapModal] = useState(false);
+  const [showGeoQuizModal, setShowGeoQuizModal] = useState(false);
+  const [showExifBatchModal, setShowExifBatchModal] = useState(false);
+  const [showWheelModal, setShowWheelModal] = useState(false);
+  const [capsuleModalState, setCapsuleModalState] = useState<{
+    open: boolean;
+    focusedId?: number | null;
+  }>({ open: false, focusedId: null });
+  const [constellationConfig, setConstellationConfig] = useState<ConstellationConfig>({
+    active: false,
+    name: '星河漫游座',
+    linkStyle: 'mst',
+  });
+  const [meteorShowerOn, setMeteorShowerOn] = useState(true);
+  const [isReplaying, setIsReplaying] = useState(false);
+  const [replayRenderState, setReplayRenderState] = useState<ReplayRenderState | null>(null);
+
+  // Social badges & DM jump
+  const [unreadMessages, setUnreadMessages] = useState(0);
+  const [pendingRequests, setPendingRequests] = useState(0);
+  const [initialDmPeer, setInitialDmPeer] = useState<User | null>(null);
+  const [realtimeTick, setRealtimeTick] = useState(0);
+
+  // Toast
+  const [toast, setToast] = useState<string | null>(null);
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3400);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  // Dynamic page title for WeChat H5 sharing & browser tabs
+  useEffect(() => {
+    if (selectedMarker && activeWorld) {
+      document.title = `${selectedMarker.placeName} · 《${activeWorld.name}》| 星屿记忆地图`;
+    } else if (activeWorld) {
+      document.title = `《${activeWorld.name}》· 星屿记忆地图`;
+    } else {
+      document.title = '星屿记忆地图 · 多世界星空共建';
+    }
+  }, [activeWorld, selectedMarker]);
+
+  const refreshBadges = useCallback(async () => {
+    if (!getToken()) return;
+    try {
+      const [unread, friends] = await Promise.all([api.getUnreadCounts(), api.getFriends()]);
+      setUnreadMessages(unread.total);
+      setPendingRequests(friends.incomingRequests.length);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const syncMyMainVisitedCities = useCallback(async (mainWorldId: number) => {
+    try {
+      const res = await api.getWorldMarkers(mainWorldId);
+      const cities = Array.from(
+        new Set(res.markers.filter((m) => m.status === 'visited').map((m) => m.city))
+      );
+      setMyMainVisitedCities(cities);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const loadWorlds = useCallback(
+    async (preferWorld?: World) => {
+      const res = await api.getMyWorlds();
+      setMyMainWorld(res.mainWorld);
+      setCustomWorlds(res.customWorlds);
+      if (res.mainWorld) {
+        syncMyMainVisitedCities(res.mainWorld.id);
+      }
+
+      if (preferWorld) {
+        setActiveWorld(preferWorld);
+        return;
+      }
+
+      // Check URL deep-link params (?world=CODE or ?uid=UID & optional ?marker=ID)
+      const params = new URLSearchParams(window.location.search);
+      const urlWorldCode = params.get('world') || initialShareParamsRef.current.world;
+      const urlUid = params.get('uid') || initialShareParamsRef.current.uid;
+      const urlMarker = params.get('marker') || initialShareParamsRef.current.marker;
+      if (urlMarker) {
+        pendingFocusMarkerIdRef.current = Number(urlMarker);
+      }
+
+      if (urlWorldCode) {
+        initialShareParamsRef.current = { world: null, uid: null, marker: null };
+        try {
+          const joined = await api.joinCustomWorld(urlWorldCode);
+          setActiveWorld(joined.world);
+          window.history.replaceState({}, '', '/');
+          return;
+        } catch {
+          // fallback
+        }
+      }
+      if (urlUid) {
+        initialShareParamsRef.current = { world: null, uid: null, marker: null };
+        try {
+          const visited = await api.visitUserMainWorld(urlUid);
+          setActiveWorld(visited.world);
+          window.history.replaceState({}, '', '/');
+          return;
+        } catch {
+          // fallback
+        }
+      }
+
+      setActiveWorld((prev) => {
+        if (prev) {
+          if (res.mainWorld && prev.id === res.mainWorld.id) return res.mainWorld;
+          const matchedCustom = res.customWorlds.find((w) => w.id === prev.id);
+          if (matchedCustom) return matchedCustom;
+          return prev;
+        }
+        return res.mainWorld || res.customWorlds[0] || null;
+      });
+    },
+    [syncMyMainVisitedCities]
+  );
+
+  const loadActiveWorldMarkers = useCallback(
+    async (worldId: number) => {
+      try {
+        const res = await api.getWorldMarkers(worldId);
+        setMarkers(res.markers);
+        setCityGlow(res.cityGlow);
+        setCanEditActive(res.canEdit);
+
+        if (pendingFocusMarkerIdRef.current) {
+          const target = res.markers.find((m) => m.id === pendingFocusMarkerIdRef.current);
+          pendingFocusMarkerIdRef.current = null;
+          if (target) {
+            setSelectedMarker(target);
+            setFocusTarget({
+              lng: target.lng,
+              lat: target.lat,
+              zoom: target.town ? 14 : 11,
+              ts: Date.now(),
+            });
+            return;
+          }
+        }
+
+        if (pendingOpenQuizRef.current && res.markers.length >= 2) {
+          pendingOpenQuizRef.current = false;
+          setShowGeoQuizModal(true);
+        }
+
+        setSelectedMarker((prev) =>
+          prev ? res.markers.find((m) => m.id === prev.id) || null : null
+        );
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : '加载地图标记失败');
+      }
+    },
+    [showToast]
+  );
+
+  const bootstrapSession = useCallback(async () => {
+    const params = new URLSearchParams(window.location.search);
+    const urlWorld = params.get('world');
+    const urlUid = params.get('uid');
+    const urlMarker = params.get('marker');
+    if (params.get('quiz') === '1') {
+      pendingOpenQuizRef.current = true;
+    }
+    initialShareParamsRef.current = { world: urlWorld, uid: urlUid, marker: urlMarker };
+
+    if (!getToken()) {
+      // Zero-login guest preview when arriving from a WeChat Moments / shared link!
+      if (urlWorld || urlUid) {
+        try {
+          const preview = await api.getSharePreview({
+            world: urlWorld || undefined,
+            uid: urlUid || undefined,
+            marker: urlMarker,
+          });
+          setGuestPreview(preview);
+          if (!preview.locked && preview.world) {
+            setActiveWorld(preview.world);
+            setMarkers(preview.markers || []);
+            setCityGlow(preview.cityGlow || []);
+            setCanEditActive(false);
+            if (pendingOpenQuizRef.current && (preview.markers?.length || 0) >= 2) {
+              pendingOpenQuizRef.current = false;
+              setShowGeoQuizModal(true);
+            }
+            if (preview.focusMarkerId && preview.markers) {
+              const target = preview.markers.find((m) => m.id === preview.focusMarkerId);
+              if (target) {
+                setSelectedMarker(target);
+                setFocusTarget({
+                  lng: target.lng,
+                  lat: target.lat,
+                  zoom: target.town ? 14 : 11,
+                  ts: Date.now(),
+                });
+              }
+            }
+          }
+        } catch (err) {
+          showToast(err instanceof Error ? err.message : '分享链接无效或已失效');
+        }
+      }
+      setBooting(false);
+      return;
+    }
+
+    try {
+      const me = await api.me();
+      setUser(me.user);
+      setStats(me.stats);
+      await loadWorlds();
+      await refreshBadges();
+    } catch {
+      setToken(null);
+      setUser(null);
+    } finally {
+      setBooting(false);
+    }
+  }, [loadWorlds, refreshBadges, showToast]);
+
+  useEffect(() => {
+    bootstrapSession();
+  }, [bootstrapSession]);
+
+  const loadActiveWorldCapsules = useCallback(
+    async (worldId: number, shareCode?: string) => {
+      try {
+        const res = await api.getWorldCapsules(worldId, shareCode);
+        setCapsules(res.capsules || []);
+      } catch {
+        setCapsules([]);
+      }
+    },
+    []
+  );
+
+  // Reload markers & capsules whenever logged-in user switches activeWorld
+  useEffect(() => {
+    if (!user || !activeWorld) return;
+    setSelectedMarker(null);
+    loadActiveWorldMarkers(activeWorld.id);
+    loadActiveWorldCapsules(
+      activeWorld.id,
+      activeWorld.type === 'custom' ? activeWorld.code : undefined
+    );
+  }, [user, activeWorld, loadActiveWorldMarkers, loadActiveWorldCapsules]);
+
+  // Also load capsules in Guest Preview mode
+  useEffect(() => {
+    if (user || !activeWorld || !guestPreview || guestPreview.locked) return;
+    loadActiveWorldCapsules(
+      activeWorld.id,
+      activeWorld.type === 'custom' ? activeWorld.code : undefined
+    );
+  }, [user, activeWorld, guestPreview, loadActiveWorldCapsules]);
+
+  // Real-time WebSocket subscription
+  useEffect(() => {
+    if (!user) return;
+    const ws = createRealtimeSocket((evt) => {
+      setRealtimeTick((t) => t + 1);
+      refreshBadges();
+      if (evt.type === 'notification' && typeof evt.title === 'string') {
+        showToast(`🔔 ${evt.title}`);
+      }
+    });
+    return () => {
+      ws?.close();
+    };
+  }, [user, refreshBadges, showToast]);
+
+  const handleAuthSuccess = async (loggedInUser: User) => {
+    const prevSelectedMarkerId = selectedMarker?.id || null;
+    if (prevSelectedMarkerId) {
+      pendingFocusMarkerIdRef.current = prevSelectedMarkerId;
+    }
+    const afterAuthCallback = quickJoinState?.afterAuth;
+    setQuickJoinState(null);
+    setShowFullLoginModal(false);
+    setGuestPreview(null);
+    setUser(loggedInUser);
+
+    const me = await api.me();
+    setStats(me.stats);
+    await loadWorlds();
+    await refreshBadges();
+    showToast(`欢迎加入星屿，${loggedInUser.nickname}（UID: ${loggedInUser.uid}）✨`);
+
+    if (afterAuthCallback) {
+      setTimeout(() => {
+        afterAuthCallback();
+      }, 260);
+    }
+  };
+
+  const handleLogout = () => {
+    setToken(null);
+    setUser(null);
+    setGuestPreview(null);
+    setActiveWorld(null);
+    setMarkers([]);
+    setSelectedMarker(null);
+    setActiveTab('home');
+  };
+
+  const handleVisitUserMainWorld = async (uid: string) => {
+    try {
+      const res = await api.visitUserMainWorld(uid);
+      setActiveWorld(res.world);
+      setActiveTab('home');
+      showToast(`已进入 ${res.world.owner?.nickname || uid} 的主世界 ✨`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '无法访问对方主世界');
+    }
+  };
+
+  const handleJumpToWorld = async (worldId: number) => {
+    try {
+      const res = await api.getWorld(worldId);
+      setActiveWorld(res.world);
+      setActiveTab('home');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '无法进入该世界');
+    }
+  };
+
+  const handleMapPickLocation = async (lng: number, lat: number) => {
+    if (!user) {
+      setQuickJoinState({
+        hint: '1 秒取个昵称，即可在地图上帮 TA 补一颗星，点亮你们的共同坐标 ✨',
+      });
+      return;
+    }
+    showToast('正在解析该位置的国家/城市与街道...');
+    try {
+      const resolved = await api.getNearestCity(lng, lat);
+      setPendingLocation({
+        province: resolved.province,
+        city: resolved.city,
+        district: resolved.district || '',
+        town: resolved.town || '',
+        address: resolved.address || '',
+        landmark: resolved.landmark,
+        lng,
+        lat,
+        suggestedTowns: resolved.towns,
+      });
+    } catch {
+      setPendingLocation({
+        province: '世界',
+        city: '自定义位置',
+        town: '',
+        landmark: '星光坐标',
+        lng,
+        lat,
+      });
+    }
+  };
+
+  const handleChangeMapRegion = useCallback(
+    (next: MapRegionMode) => {
+      setMapRegion((prev) => {
+        if (prev === next) return prev;
+        showToast(
+          next === 'china'
+            ? '已切换至「国内」纯中文星空地图 ✨'
+            : '已切换至「国际」全球星空地图（含中文国家/名城标注）🌍'
+        );
+        return next;
+      });
+    },
+    [showToast]
+  );
+
+  const handleSearchSelectLocation = (loc: LocationCandidate, openAddModal: boolean) => {
+    const zoomByType: Record<LocationCandidate['type'], number> = {
+      street: 16,
+      poi: 16,
+      village: 15,
+      town: 14,
+      district: 12,
+      city: 10,
+    };
+    const targetZoom = zoomByType[loc.type] || 13;
+    const isOverseas = outOfChina(loc.lng, loc.lat);
+    if (isOverseas && mapRegion === 'china') {
+      setMapRegion('world');
+      showToast(`已自动切换至「国际」地图并飞往 ${loc.placeName} 🌍`);
+    }
+    setSelectedMarker(null);
+    setFocusTarget({ lng: loc.lng, lat: loc.lat, zoom: targetZoom, ts: Date.now() });
+
+    if (openAddModal && canEditActive) {
+      setPreviewLocation(null);
+      setPendingLocation({
+        province: loc.province,
+        city: loc.city,
+        district: loc.district || '',
+        town: loc.town,
+        address: loc.address || '',
+        landmark: loc.landmark,
+        lng: loc.lng,
+        lat: loc.lat,
+      });
+    } else {
+      setPreviewLocation(loc);
+    }
+  };
+
+  const handleReactionsUpdated = useCallback(
+    (markerId: number, reactions: MarkerReactions, updatedGlow: CityGlow[]) => {
+      setMarkers((prev) =>
+        prev.map((m) => (m.id === markerId ? { ...m, reactions } : m))
+      );
+      setSelectedMarker((prev) =>
+        prev && prev.id === markerId ? { ...prev, reactions } : prev
+      );
+      setCityGlow(updatedGlow);
+    },
+    []
+  );
+
+  const handleRefreshAfterMarkerChange = async () => {
+    if (!activeWorld || !user) return;
+    await loadActiveWorldMarkers(activeWorld.id);
+    const [me, updatedWorld] = await Promise.all([api.me(), api.getWorld(activeWorld.id)]);
+    setStats(me.stats);
+    setActiveWorld(updatedWorld.world);
+    await loadWorlds(updatedWorld.world);
+  };
+
+  const isGuestMode = !user && Boolean(guestPreview && !guestPreview.locked && activeWorld);
+  const isLockedGuestInvite = !user && Boolean(guestPreview?.locked);
+  const isImmersiveMode = isReplaying || constellationConfig.active;
+  const visitedCountActive = useMemo(
+    () => markers.filter((m) => m.status === 'visited').length,
+    [markers]
+  );
+  const meteorIntensity = useMemo<'none' | 'subtle' | 'shower'>(() => {
+    if (constellationConfig.active) return meteorShowerOn ? 'shower' : 'none';
+    if (isReplaying) return 'shower';
+    if (visitedCountActive >= 5) return 'subtle';
+    return 'none';
+  }, [meteorShowerOn, constellationConfig.active, isReplaying, visitedCountActive]);
+
+  const showOverlapButton = useMemo(() => {
+    if (!activeWorld || markers.length === 0) return false;
+    if (isGuestMode) return true;
+    if (activeWorld.type === 'custom') return true;
+    if (user && activeWorld.ownerId !== user.id) return true;
+    return false;
+  }, [activeWorld, markers.length, isGuestMode, user]);
+
+  const showHelpDropStarButton = useMemo(() => {
+    if (!activeWorld) return false;
+    if (isGuestMode) return true;
+    if (activeWorld.type === 'custom' && canEditActive) return true;
+    if (user && activeWorld.ownerId !== user.id && canEditActive) return true;
+    return false;
+  }, [activeWorld, isGuestMode, canEditActive, user]);
+
+  return (
+    <div className="relative h-full w-full overflow-hidden bg-cosmos-950 text-slate-100">
+      {/* Deep-space starry night sky */}
+      <StarryCanvas />
+
+      {booting ? (
+        <div className="relative z-10 flex h-full w-full items-center justify-center text-sm text-sky-200">
+          正在点亮星屿世界地图...
+        </div>
+      ) : isLockedGuestInvite && !showFullLoginModal ? (
+        /* Warm branded invite card when a guest opens a Friends-Only / Private Main World link */
+        <div className="relative z-10 flex h-full w-full items-center justify-center p-4">
+          <div className="glass-panel w-full max-w-sm rounded-3xl p-6 text-center shadow-2xl">
+            <div
+              className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl text-2xl font-bold text-white shadow-star"
+              style={{ background: guestPreview?.owner?.avatarColor || 'linear-gradient(135deg,#38bdf8,#6366f1)' }}
+            >
+              {(guestPreview?.owner?.nickname || '星').slice(0, 1)}
+            </div>
+            <div className="mt-3 inline-flex items-center gap-1 rounded-full bg-amber-400/15 px-3 py-1 text-[11px] text-amber-200 ring-1 ring-amber-300/35">
+              <Lock className="h-3 w-3" />
+              好友专属星空主世界
+            </div>
+            <h2 className="mt-2.5 text-lg font-bold text-white">
+              {guestPreview?.worldSummary?.name || `${guestPreview?.owner?.nickname}的主世界`}
+            </h2>
+            <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
+              {guestPreview?.reason}
+            </p>
+            {guestPreview?.worldSummary && (
+              <div className="mt-4 grid grid-cols-3 gap-2 rounded-2xl bg-cosmos-950/70 p-3 ring-1 ring-sky-400/15">
+                <div>
+                  <div className="text-base font-bold text-amber-300">
+                    {guestPreview.worldSummary.litCities}
+                  </div>
+                  <div className="text-[10px] text-slate-400">点亮城市</div>
+                </div>
+                <div>
+                  <div className="text-base font-bold text-sky-300">
+                    {guestPreview.worldSummary.visitedCount}
+                  </div>
+                  <div className="text-[10px] text-slate-400">足迹地点</div>
+                </div>
+                <div>
+                  <div className="text-base font-bold text-indigo-300">
+                    {guestPreview.worldSummary.wishlistCount}
+                  </div>
+                  <div className="text-[10px] text-slate-400">想去愿望</div>
+                </div>
+              </div>
+            )}
+
+            <button
+              onClick={() =>
+                setQuickJoinState({
+                  hint: `1 秒生成星空身份，自动向 ${guestPreview?.owner?.nickname} 发送好友申请，通过后即可进入 TA 的主世界 ✨`,
+                  afterAuth: async () => {
+                    if (guestPreview?.owner?.uid) {
+                      try {
+                        await api.sendFriendRequest(guestPreview.owner.uid);
+                        showToast(`已向 ${guestPreview.owner.nickname} 发送好友申请 ✨`);
+                      } catch {
+                        // ignore
+                      }
+                    }
+                  },
+                })
+              }
+              className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-500 via-sky-500 to-indigo-500 py-3 text-sm font-semibold text-white shadow-star hover:brightness-110"
+            >
+              <UserPlus className="h-4 w-4" />
+              1 秒轻加入并申请加好友
+            </button>
+
+            <button
+              onClick={() => setShowFullLoginModal(true)}
+              className="mt-3 inline-flex items-center gap-1 text-xs text-slate-400 hover:text-sky-200"
+            >
+              <LogIn className="h-3.5 w-3.5" />
+              已有账号/UID？直接登录查看
+            </button>
+          </div>
+        </div>
+      ) : !user && !isGuestMode ? (
+        <AuthView onSuccess={handleAuthSuccess} />
+      ) : showFullLoginModal && !user ? (
+        <div className="relative z-20 h-full w-full">
+          <button
+            onClick={() => setShowFullLoginModal(false)}
+            className="glass-pill fixed left-4 top-4 z-30 rounded-full px-3 py-1.5 text-xs text-sky-200 hover:text-white"
+          >
+            ← 返回预览地图
+          </button>
+          <AuthView onSuccess={handleAuthSuccess} />
+        </div>
+      ) : (
+        <>
+          {/* Tab 1: Home (Starry China Map + Guest Preview OR Full Logged-In Experience) */}
+          {(activeTab === 'home' || isGuestMode) && (
+            <div className="relative z-10 h-full w-full">
+              {!isImmersiveMode &&
+                (isGuestMode && activeWorld ? (
+                  /* Zero-Login Guest Preview Top Invite Banner */
+                  <div className="pointer-events-none fixed inset-x-0 top-0 z-30 flex flex-col items-center px-3 pt-3">
+                    <div className="glass-panel pointer-events-auto flex w-full max-w-xl items-center justify-between gap-2 rounded-2xl border border-amber-300/35 px-3.5 py-2.5 shadow-2xl">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+                          <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                          <span className="truncate">
+                            {activeWorld.owner?.nickname || '好友'}邀请你探索《{activeWorld.name}》
+                          </span>
+                        </div>
+                        <div className="mt-0.5 text-[10px] text-sky-200/85">
+                          已点亮 {activeWorld.litCities} 城 · 点击地图光点可直接看回忆、点「我也去过」或举手约伴
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          onClick={() =>
+                            setQuickJoinState({
+                              hint: `1 秒取个昵称即可加入《${activeWorld.name}》，解锁「我也去过」、举手约伴与一起补点 ✨`,
+                            })
+                          }
+                          className="rounded-full bg-gradient-to-r from-amber-500 to-indigo-500 px-3 py-1.5 text-[11px] font-semibold text-white shadow-gold hover:brightness-110"
+                        >
+                          1 秒加入
+                        </button>
+                        <button
+                          onClick={() => setShowFullLoginModal(true)}
+                          className="rounded-full bg-white/10 px-2.5 py-1.5 text-[11px] text-slate-200 hover:bg-white/20"
+                        >
+                          登录
+                        </button>
+                      </div>
+                    </div>
+                    <div className="pointer-events-auto mt-2 flex w-full max-w-xl items-center justify-start">
+                      <div className="glass-pill flex items-center rounded-full p-0.5 text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() => handleChangeMapRegion('china')}
+                          className={`flex items-center gap-1 rounded-full px-2.5 py-1 font-semibold transition ${
+                            mapRegion === 'china'
+                              ? 'bg-gradient-to-r from-sky-500/45 to-indigo-500/45 text-white ring-1 ring-sky-300/55'
+                              : 'text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          <MapPin className="h-3 w-3 text-sky-300" />
+                          国内
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleChangeMapRegion('world')}
+                          className={`flex items-center gap-1 rounded-full px-2.5 py-1 font-semibold transition ${
+                            mapRegion === 'world'
+                              ? 'bg-gradient-to-r from-amber-500/40 to-sky-500/45 text-amber-100 ring-1 ring-amber-300/55'
+                              : 'text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          <Globe2 className="h-3 w-3 text-amber-300" />
+                          国际
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  user && (
+                    <TopWorldSwitcher
+                      currentUser={user}
+                      activeWorld={activeWorld}
+                      myMainWorld={myMainWorld}
+                      customWorlds={customWorlds}
+                      mapRegion={mapRegion}
+                      onChangeMapRegion={handleChangeMapRegion}
+                      onSelectWorld={(w) => {
+                        setIsReplaying(false);
+                        setActiveWorld(w);
+                      }}
+                      onWorldsChanged={(newW) => loadWorlds(newW)}
+                      onOpenCardModal={() => setPosterModal({ city: null })}
+                      onToast={showToast}
+                    />
+                  )
+                ))}
+
+              {/* Viral Floating Pills on Map: Replay + Constellation + GeoQuiz + EXIF + Wheel + Capsules */}
+              {activeWorld && !selectedMarker && !isImmersiveMode && (
+                <div className="pointer-events-none fixed left-3 top-[120px] z-20 flex max-h-[52vh] flex-col gap-2 overflow-y-auto pr-1 sm:left-4 sm:top-[112px]">
+                  {markers.length > 0 && (
+                    <button
+                      onClick={() => {
+                        setPreviewLocation(null);
+                        setSelectedMarker(null);
+                        setIsReplaying(true);
+                      }}
+                      className="glass-pill pointer-events-auto flex items-center gap-1.5 rounded-full border-sky-300/45 bg-gradient-to-r from-indigo-950/90 to-cosmos-900/90 px-3 py-1.5 text-xs font-semibold text-sky-100 shadow-star transition hover:scale-[1.02] hover:border-amber-300/60 hover:text-amber-100"
+                    >
+                      <Play className="h-3.5 w-3.5 fill-amber-300 text-amber-300" />
+                      足迹星轨回放
+                    </button>
+                  )}
+                  {markers.length >= 2 && (
+                    <button
+                      onClick={() => {
+                        setPreviewLocation(null);
+                        setSelectedMarker(null);
+                        setConstellationConfig((prev) => ({
+                          ...prev,
+                          active: true,
+                          name:
+                            prev.name && prev.name !== '星河漫游座'
+                              ? prev.name
+                              : `${(activeWorld.name || '星河').slice(0, 4)}座`,
+                        }));
+                      }}
+                      className="glass-pill pointer-events-auto flex items-center gap-1.5 rounded-full border-indigo-300/50 bg-gradient-to-r from-indigo-950/90 via-purple-950/85 to-cosmos-900/90 px-3 py-1.5 text-xs font-semibold text-indigo-100 shadow-star transition hover:scale-[1.02] hover:border-amber-300/60"
+                    >
+                      <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+                      专属星座模式
+                    </button>
+                  )}
+                  {markers.length >= 2 && (
+                    <button
+                      onClick={() => {
+                        setPreviewLocation(null);
+                        setSelectedMarker(null);
+                        setShowGeoQuizModal(true);
+                      }}
+                      className="glass-pill pointer-events-auto flex items-center gap-1.5 rounded-full border-amber-300/50 bg-gradient-to-r from-amber-500/25 via-indigo-950/90 to-cosmos-900/90 px-3 py-1.5 text-xs font-semibold text-amber-100 shadow-gold transition hover:scale-[1.02] hover:border-amber-300"
+                    >
+                      <Compass className="h-3.5 w-3.5 text-amber-300" />
+                      猜猜这是哪儿
+                    </button>
+                  )}
+                  {((user && canEditActive) || isGuestMode) && (
+                    <button
+                      onClick={() => {
+                        setPreviewLocation(null);
+                        setSelectedMarker(null);
+                        if (!user) {
+                          setQuickJoinState({
+                            hint: '1 秒取个昵称即可用「相册 EXIF 一键点亮」批量导入你的旅行照片，10 秒生成专属世界星空地图 ✨',
+                            afterAuth: () => setShowExifBatchModal(true),
+                          });
+                        } else {
+                          setShowExifBatchModal(true);
+                        }
+                      }}
+                      className="glass-pill pointer-events-auto flex items-center gap-1.5 rounded-full border-emerald-300/40 bg-gradient-to-r from-emerald-950/85 to-cosmos-900/90 px-3 py-1.5 text-xs font-semibold text-emerald-100 shadow-star transition hover:scale-[1.02] hover:border-emerald-300"
+                    >
+                      <Camera className="h-3.5 w-3.5 text-emerald-300" />
+                      相册一键点亮
+                    </button>
+                  )}
+                  <button
+                    onClick={() => {
+                      setPreviewLocation(null);
+                      setSelectedMarker(null);
+                      setShowWheelModal(true);
+                    }}
+                    className="glass-pill pointer-events-auto flex items-center gap-1.5 rounded-full border-sky-300/40 bg-cosmos-900/85 px-3 py-1.5 text-xs font-semibold text-sky-100 transition hover:scale-[1.02] hover:border-sky-300"
+                  >
+                    <Dices className="h-3.5 w-3.5 text-sky-300" />
+                    下一站转盘
+                  </button>
+                  <button
+                    onClick={() => {
+                      setPreviewLocation(null);
+                      setSelectedMarker(null);
+                      setCapsuleModalState({ open: true, focusedId: null });
+                    }}
+                    className="glass-pill pointer-events-auto flex items-center gap-1.5 rounded-full border-purple-300/45 bg-purple-950/75 px-3 py-1.5 text-xs font-semibold text-purple-100 transition hover:scale-[1.02] hover:border-purple-300"
+                  >
+                    <Hourglass className="h-3.5 w-3.5 text-purple-300" />
+                    时光胶囊{capsules.length > 0 ? ` (${capsules.length})` : ''}
+                  </button>
+                  {showOverlapButton && (
+                    <button
+                      onClick={() => setShowOverlapModal(true)}
+                      className="glass-pill pointer-events-auto flex items-center gap-1.5 rounded-full border-amber-300/40 bg-cosmos-900/85 px-3 py-1.5 text-xs font-semibold text-amber-100 shadow-gold transition hover:scale-[1.02] hover:border-amber-300"
+                    >
+                      <HeartHandshake className="h-3.5 w-3.5 text-amber-300" />
+                      测测足迹重合度
+                    </button>
+                  )}
+                  {showHelpDropStarButton && (
+                    <button
+                      onClick={() => {
+                        if (!user) {
+                          setQuickJoinState({
+                            hint: `1 秒取个昵称加入《${activeWorld.name}》，马上就能在地图上帮 TA 补一颗星 ✨`,
+                            afterAuth: () => {
+                              showToast('✨ 加入成功！点右上角“选点”或下方搜索具体村镇街道即可补一颗星');
+                            },
+                          });
+                        } else {
+                          showToast('✨ 点击右侧“选点”按钮或在下方搜索任意村镇/街道，即可帮 TA 补一颗星！');
+                        }
+                      }}
+                      className="glass-pill pointer-events-auto flex items-center gap-1.5 rounded-full border-sky-300/35 bg-cosmos-900/85 px-3 py-1.5 text-xs font-medium text-sky-100 transition hover:border-sky-300 hover:text-white"
+                    >
+                      <Star className="h-3.5 w-3.5 text-sky-300" />
+                      帮 TA 补一颗星
+                    </button>
+                  )}
+                  {isGuestMode && (
+                    <button
+                      onClick={() => setPosterModal({ city: null })}
+                      className="glass-pill pointer-events-auto flex items-center gap-1.5 rounded-full border-indigo-300/35 bg-cosmos-900/85 px-3 py-1.5 text-xs font-medium text-indigo-100 transition hover:border-indigo-300"
+                    >
+                      <Share2 className="h-3.5 w-3.5 text-indigo-300" />
+                      生成分享海报
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <ChinaStarMap
+                mapRegion={mapRegion}
+                onRequestRegionChange={setMapRegion}
+                markers={markers}
+                cityGlow={cityGlow}
+                capsules={capsules}
+                selectedMarkerId={selectedMarker?.id || null}
+                canEdit={canEditActive && !isImmersiveMode}
+                focusTarget={focusTarget}
+                previewLocation={previewLocation}
+                replayState={replayRenderState}
+                constellationConfig={constellationConfig}
+                hideControls={isImmersiveMode}
+                onClearPreviewLocation={() => setPreviewLocation(null)}
+                onMarkPreviewLocation={(loc) => {
+                  setPreviewLocation(null);
+                  setPendingLocation({
+                    province: loc.province,
+                    city: loc.city,
+                    district: loc.district || '',
+                    town: loc.town,
+                    address: loc.address || '',
+                    landmark: loc.landmark,
+                    lng: loc.lng,
+                    lat: loc.lat,
+                  });
+                }}
+                onSelectMarker={(m) => {
+                  if (outOfChina(m.lng, m.lat) && mapRegion === 'china') {
+                    setMapRegion('world');
+                  }
+                  setPreviewLocation(null);
+                  setSelectedMarker(m);
+                  setFocusTarget({
+                    lng: m.lng,
+                    lat: m.lat,
+                    zoom: m.town ? 13 : 10,
+                    ts: Date.now(),
+                  });
+                }}
+                onSelectCapsule={(cap) => {
+                  setPreviewLocation(null);
+                  setSelectedMarker(null);
+                  setCapsuleModalState({ open: true, focusedId: cap.id });
+                }}
+                onMapPickLocation={handleMapPickLocation}
+                onLocateToast={showToast}
+              />
+
+              {/* Meteor Shower Sky Overlay above Leaflet map */}
+              {meteorIntensity !== 'none' && (
+                <MeteorShowerOverlay intensity={meteorIntensity} />
+              )}
+
+              {/* Combination C: Exclusive Astronomical Constellation Mode HUD */}
+              {constellationConfig.active && activeWorld && (
+                <ConstellationOverlay
+                  world={activeWorld}
+                  currentUser={user}
+                  markers={markers}
+                  config={constellationConfig}
+                  meteorShowerOn={meteorShowerOn}
+                  onChangeConfig={setConstellationConfig}
+                  onToggleMeteorShower={() => setMeteorShowerOn((v) => !v)}
+                  onClose={() =>
+                    setConstellationConfig((prev) => ({ ...prev, active: false }))
+                  }
+                  onToast={showToast}
+                />
+              )}
+
+              {/* P2 Cinematic Star-Trail Journey Replay Overlay */}
+              {isReplaying && activeWorld && (
+                <JourneyReplayOverlay
+                  world={activeWorld}
+                  markers={markers}
+                  onRenderStateChange={setReplayRenderState}
+                  onOpenPoster={() => setPosterModal({ city: null, template: 'persona' })}
+                  onClose={() => {
+                    setIsReplaying(false);
+                    setReplayRenderState(null);
+                  }}
+                  onToast={showToast}
+                />
+              )}
+
+              {/* Bottom Search Bar (Logged-in) OR Guest Bottom CTA Bar */}
+              {!selectedMarker &&
+                !isImmersiveMode &&
+                (user ? (
+                  <BottomSearchBar
+                    canEdit={canEditActive}
+                    mapRegion={mapRegion}
+                    onSelectLocation={handleSearchSelectLocation}
+                    onSelectWorld={(w) => {
+                      loadWorlds(w);
+                    }}
+                    onVisitUserMainWorld={handleVisitUserMainWorld}
+                    onToast={showToast}
+                  />
+                ) : (
+                  isGuestMode &&
+                  activeWorld && (
+                    <div className="pointer-events-none fixed inset-x-0 bottom-5 z-30 flex justify-center px-4">
+                      <div className="glass-panel pointer-events-auto flex w-full max-w-md items-center justify-between gap-2 rounded-2xl border border-sky-300/30 p-3 shadow-2xl">
+                        <div className="min-w-0 text-xs text-slate-200">
+                          <div className="font-semibold text-white">想回应或共建这片星空？</div>
+                          <div className="truncate text-[11px] text-slate-400">
+                            免密码 1 秒取昵称，立即点亮「我也去过」或测重合度
+                          </div>
+                        </div>
+                        <button
+                          onClick={() =>
+                            setQuickJoinState({
+                              hint: `1 秒取个昵称即可加入《${activeWorld.name}》并拥有你自己的世界星空主世界 ✨`,
+                            })
+                          }
+                          className="shrink-0 rounded-xl bg-gradient-to-r from-amber-500 via-sky-500 to-indigo-500 px-3.5 py-2 text-xs font-semibold text-white shadow-star hover:brightness-110"
+                        >
+                          我也来点亮 ✨
+                        </button>
+                      </div>
+                    </div>
+                  )
+                ))}
+
+              {selectedMarker && (
+                <MarkerDetailSheet
+                  marker={selectedMarker}
+                  currentUser={user}
+                  canEdit={canEditActive}
+                  shareCode={activeWorld?.type === 'custom' ? activeWorld.code : undefined}
+                  onClose={() => setSelectedMarker(null)}
+                  onMarkerUpdated={handleRefreshAfterMarkerChange}
+                  onMarkerDeleted={() => {
+                    setSelectedMarker(null);
+                    handleRefreshAfterMarkerChange();
+                  }}
+                  onReactionsUpdated={handleReactionsUpdated}
+                  onOpenPoster={(opts) => setPosterModal(opts)}
+                  onRequireAuth={(hint, afterAuth) => setQuickJoinState({ hint, afterAuth })}
+                  onToast={showToast}
+                />
+              )}
+            </div>
+          )}
+
+          {/* Logged-in Only Tabs & Bottom Navigation */}
+          {user && (
+            <>
+              {activeTab === 'friends' && (
+                <FriendsTab
+                  currentUser={user}
+                  onVisitMainWorld={handleVisitUserMainWorld}
+                  onStartDm={(peer) => {
+                    setInitialDmPeer(peer);
+                    setActiveTab('messages');
+                  }}
+                  onFriendCountChanged={async () => {
+                    await refreshBadges();
+                    const me = await api.me();
+                    setStats(me.stats);
+                  }}
+                  onToast={showToast}
+                />
+              )}
+
+              {activeTab === 'messages' && (
+                <MessagesTab
+                  currentUser={user}
+                  initialDmPeer={initialDmPeer}
+                  realtimeTick={realtimeTick}
+                  onJumpToWorld={handleJumpToWorld}
+                  onUnreadChanged={refreshBadges}
+                  onToast={showToast}
+                />
+              )}
+
+              {activeTab === 'profile' && (
+                <ProfileTab
+                  user={user}
+                  stats={stats}
+                  onUserUpdated={(u) => {
+                    setUser(u);
+                    loadWorlds();
+                  }}
+                  onLogout={handleLogout}
+                  onToast={showToast}
+                />
+              )}
+
+              {!isImmersiveMode && (
+                <BottomNavBar
+                  activeTab={activeTab}
+                  unreadMessages={unreadMessages}
+                  pendingRequests={pendingRequests}
+                  onChange={(t) => {
+                    if (t !== 'messages') setInitialDmPeer(null);
+                    setActiveTab(t);
+                  }}
+                />
+              )}
+            </>
+          )}
+
+          {/* Add Marker Modal */}
+          {pendingLocation && activeWorld && user && (
+            <AddMarkerModal
+              worldId={activeWorld.id}
+              worldName={activeWorld.name}
+              location={pendingLocation}
+              onClose={() => setPendingLocation(null)}
+              onCreated={(created) => {
+                setPendingLocation(null);
+                setSelectedMarker(created);
+                handleRefreshAfterMarkerChange();
+              }}
+              onToast={showToast}
+            />
+          )}
+
+          {/* 4-Template WeChat Share Poster Modal */}
+          {posterModal && activeWorld && (
+            <CityMemoryCardModal
+              world={activeWorld}
+              currentUser={user}
+              markers={markers}
+              cityGlow={cityGlow}
+              initialCity={posterModal.city}
+              initialMarkerId={posterModal.markerId}
+              initialTemplate={posterModal.template}
+              onClose={() => setPosterModal(null)}
+              onToast={showToast}
+            />
+          )}
+
+          {/* Dual-Person Footprint Overlap Compare Modal */}
+          {showOverlapModal && activeWorld && (
+            <OverlapCompareModal
+              world={activeWorld}
+              markers={markers}
+              currentUser={user}
+              myVisitedCities={myMainVisitedCities}
+              onClose={() => setShowOverlapModal(false)}
+              onToast={showToast}
+            />
+          )}
+
+          {/* Combination A: GeoGuessr Quiz Challenge & Leaderboard Modal */}
+          {showGeoQuizModal && activeWorld && (
+            <GeoQuizModal
+              world={activeWorld}
+              currentUser={user}
+              mapRegion={mapRegion}
+              shareCode={activeWorld.type === 'custom' ? activeWorld.code : undefined}
+              onClose={() => setShowGeoQuizModal(false)}
+              onRequireAuth={(hint) => {
+                setShowGeoQuizModal(false);
+                setQuickJoinState({ hint });
+              }}
+              onToast={showToast}
+            />
+          )}
+
+          {/* Combination B: EXIF Album Batch Light-Up Modal */}
+          {showExifBatchModal && activeWorld && user && (
+            <ExifBatchLightModal
+              world={activeWorld}
+              onClose={() => setShowExifBatchModal(false)}
+              onImported={handleRefreshAfterMarkerChange}
+              onStartReplay={() => {
+                setSelectedMarker(null);
+                setPreviewLocation(null);
+                setIsReplaying(true);
+              }}
+              onOpenPoster={() => setPosterModal({ city: null, template: 'persona' })}
+              onToast={showToast}
+            />
+          )}
+
+          {/* Combination D1: Wishlist Fortune Wheel, Group Vote & Midpoint Meetup Modal */}
+          {showWheelModal && activeWorld && (
+            <WishlistWheelModal
+              world={activeWorld}
+              markers={markers}
+              currentUser={user}
+              canEdit={canEditActive}
+              shareCode={activeWorld.type === 'custom' ? activeWorld.code : undefined}
+              onClose={() => setShowWheelModal(false)}
+              onFlyTo={(lng, lat, zoom = 11) => {
+                if (outOfChina(lng, lat) && mapRegion === 'china') {
+                  setMapRegion('world');
+                }
+                setFocusTarget({ lng, lat, zoom, ts: Date.now() });
+              }}
+              onMarkerCreated={handleRefreshAfterMarkerChange}
+              onRequireAuth={(hint) => {
+                setShowWheelModal(false);
+                setQuickJoinState({ hint });
+              }}
+              onToast={showToast}
+            />
+          )}
+
+          {/* Combination D2: Time Capsules Modal */}
+          {capsuleModalState.open && activeWorld && (
+            <TimeCapsuleModal
+              world={activeWorld}
+              capsules={capsules}
+              focusedCapsuleId={capsuleModalState.focusedId}
+              currentUser={user}
+              canEdit={canEditActive}
+              onClose={() => setCapsuleModalState({ open: false, focusedId: null })}
+              onCapsulesChanged={async () => {
+                await loadActiveWorldCapsules(
+                  activeWorld.id,
+                  activeWorld.type === 'custom' ? activeWorld.code : undefined
+                );
+              }}
+              onFlyTo={(lng, lat, zoom = 12) =>
+                setFocusTarget({ lng, lat, zoom, ts: Date.now() })
+              }
+              onRequireAuth={(hint) => {
+                setCapsuleModalState({ open: false, focusedId: null });
+                setQuickJoinState({ hint });
+              }}
+              onToast={showToast}
+            />
+          )}
+        </>
+      )}
+
+      {/* 1-Second Passwordless Quick Join Modal */}
+      {quickJoinState && (
+        <QuickJoinModal
+          worldName={activeWorld?.name || guestPreview?.worldSummary?.name}
+          actionHint={quickJoinState.hint}
+          onClose={() => setQuickJoinState(null)}
+          onSuccess={handleAuthSuccess}
+          onSwitchToFullLogin={() => {
+            setQuickJoinState(null);
+            setShowFullLoginModal(true);
+          }}
+        />
+      )}
+
+      {/* Global Starry Toast */}
+      {toast && (
+        <div className="pointer-events-none fixed left-1/2 top-16 z-[60] -translate-x-1/2 rounded-full border border-sky-300/35 bg-cosmos-900/95 px-4 py-2 text-xs font-medium text-sky-100 shadow-star backdrop-blur-md">
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default App;

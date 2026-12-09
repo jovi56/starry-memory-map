@@ -1,0 +1,15 @@
+{
+  "name": "starry-memory-map",
+  "version": "1.0.0",
+  "private": true,
+  "description": "星屿记忆地图 — 多世界隔离的星空记忆共建社交网页/H5应用",
+  "scripts": {
+    "dev": "concurrently -n API,WEB -c cyan,magenta \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "build": "npm --prefix client run build",
+    "start": "npm --prefix server run start",
+    "install:all": "npm install && npm --prefix server install && npm --prefix client install"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
