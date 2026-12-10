@@ -30,8 +30,11 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3001);
 
 initDb();
-seedDemoData();
-if (isCloudPersistenceEnabled() && !getCloudPersistenceStatus().restoredFromCloud) {
+const seedResult = seedDemoData();
+if (
+  isCloudPersistenceEnabled() &&
+  (!getCloudPersistenceStatus().restoredFromCloud || (seedResult?.expandedCount || 0) > 0)
+) {
   await syncDbToCloudNow();
 }
 
