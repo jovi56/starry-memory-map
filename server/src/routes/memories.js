@@ -3,7 +3,7 @@ import multer from 'multer';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { areFriends, canAccessWorld, createNotification, db } from '../db.js';
+import { areFriends, canAccessWorld, canPreviewCustomWorldWithCode, createNotification, db } from '../db.js';
 import { authMiddleware, optionalAuthMiddleware } from '../auth.js';
 import { pushToUsers } from '../ws.js';
 import { isCloudPersistenceEnabled, saveUploadToCloud } from '../cloudPersistence.js';
@@ -74,12 +74,14 @@ router.get('/marker/:markerId', optionalAuthMiddleware, (req, res) => {
 
   let allowed = false;
   let denyReason = '无权查看此地点回忆';
-  if (viewerId) {
-    const access = canAccessWorld(world, viewerId);
-    allowed = access.allowed || (world?.type === 'custom' && shareCode && shareCode === world.code);
+  if (world?.type === 'custom') {
+    const access = canPreviewCustomWorldWithCode(world, viewerId, shareCode);
+    allowed = access.allowed;
     denyReason = access.reason || denyReason;
-  } else if (world?.type === 'custom' && shareCode && shareCode === world.code) {
-    allowed = true;
+  } else if (viewerId) {
+    const access = canAccessWorld(world, viewerId);
+    allowed = access.allowed;
+    denyReason = access.reason || denyReason;
   } else if (world?.type === 'main') {
     const owner = db.prepare('SELECT main_world_privacy FROM users WHERE id = ?').get(world.owner_id);
     if ((owner?.main_world_privacy || 'friends') === 'public') {

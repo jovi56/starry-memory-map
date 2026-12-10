@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { canAccessWorld, createNotification, db } from '../db.js';
+import { canAccessWorld, canPreviewCustomWorldWithCode, createNotification, db } from '../db.js';
 import { optionalAuthMiddleware } from '../auth.js';
 import { pushToUsers } from '../ws.js';
 
@@ -37,16 +37,13 @@ function getQuizRankTitle(score, maxScore) {
 
 function canPlayWorldQuiz(world, viewerId, shareCode) {
   if (!world) return { allowed: false, reason: '世界不存在' };
+  if (world.type === 'custom') {
+    return canPreviewCustomWorldWithCode(world, viewerId, shareCode);
+  }
   if (viewerId) {
     const access = canAccessWorld(world, viewerId);
     if (access.allowed) return { allowed: true };
-    if (world.type === 'custom' && shareCode && shareCode === world.code) {
-      return { allowed: true };
-    }
     return { allowed: false, reason: access.reason || '无权挑战该世界' };
-  }
-  if (world.type === 'custom' && shareCode && shareCode === world.code) {
-    return { allowed: true };
   }
   if (world.type === 'main') {
     const owner = db.prepare('SELECT main_world_privacy FROM users WHERE id = ?').get(world.owner_id);

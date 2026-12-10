@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { canAccessWorld, db } from '../db.js';
+import { canAccessWorld, canPreviewCustomWorldWithCode, db } from '../db.js';
 import { optionalAuthMiddleware, sanitizeUser } from '../auth.js';
 import { enrichWorld, getWorldMarkersWithGlow } from '../services/worldSerializer.js';
 
@@ -23,6 +23,33 @@ router.get('/preview', (req, res) => {
       .get(worldCode);
     if (!world) {
       return res.status(404).json({ error: '该自定义世界不存在或已失效' });
+    }
+    const previewAccess = canPreviewCustomWorldWithCode(world, viewerId, worldCode);
+    if (!previewAccess.allowed) {
+      const ownerRow = db.prepare('SELECT * FROM users WHERE id = ?').get(world.owner_id);
+      const counts = db
+        .prepare(
+          `SELECT
+            COUNT(CASE WHEN status = 'visited' THEN 1 END) AS visitedCount,
+            COUNT(CASE WHEN status = 'wishlist' THEN 1 END) AS wishlistCount,
+            COUNT(DISTINCT CASE WHEN status = 'visited' THEN city END) AS litCities
+           FROM markers WHERE world_id = ?`
+        )
+        .get(world.id);
+      return res.json({
+        locked: true,
+        isGuestPreview: !viewerId,
+        privacy: world.privacy || 'public',
+        reason: previewAccess.reason || '该自定义世界暂未对你开放',
+        owner: ownerRow ? sanitizeUser(ownerRow) : null,
+        worldSummary: {
+          id: world.id,
+          name: world.name,
+          visitedCount: Number(counts?.visitedCount || 0),
+          wishlistCount: Number(counts?.wishlistCount || 0),
+          litCities: Number(counts?.litCities || 0),
+        },
+      });
     }
     const enriched = enrichWorld(world, viewerId);
     const { markers, cityGlow } = getWorldMarkersWithGlow(world.id, viewerId);

@@ -1,4 +1,4 @@
-import { canAccessWorld, db } from '../db.js';
+import { canAccessWorld, db, getCustomWorldAllowedUserIds } from '../db.js';
 import { sanitizeUser } from '../auth.js';
 
 export function enrichWorld(world, viewerId = null) {
@@ -30,6 +30,10 @@ export function enrichWorld(world, viewerId = null) {
     .get(world.id);
 
   const access = viewerId ? canAccessWorld(world, viewerId) : { allowed: false, canEdit: false };
+  const isCustom = world.type === 'custom';
+  const privacy = isCustom ? world.privacy || 'public' : owner?.main_world_privacy || 'friends';
+  const allowedIds = isCustom ? getCustomWorldAllowedUserIds(world.id) : [];
+  const isOwner = viewerId !== null && Number(viewerId) === Number(world.owner_id);
 
   return {
     id: world.id,
@@ -39,6 +43,9 @@ export function enrichWorld(world, viewerId = null) {
     description: world.description || '',
     coverTheme: world.cover_theme || 'nebula-blue',
     template: world.template || 'default',
+    privacy,
+    allowedCount: allowedIds.length,
+    ...(isOwner && isCustom ? { allowedUserIds: allowedIds } : {}),
     ownerId: world.owner_id,
     owner: owner ? sanitizeUser(owner) : null,
     memberCount: members.length,

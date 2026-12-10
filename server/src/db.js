@@ -197,6 +197,13 @@ export function initDb() {
       PRIMARY KEY (owner_id, blocked_user_id)
     );
 
+    CREATE TABLE IF NOT EXISTS world_allowed_users (
+      world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+      PRIMARY KEY (world_id, user_id)
+    );
+
     CREATE INDEX IF NOT EXISTS idx_markers_world ON markers(world_id);
     CREATE INDEX IF NOT EXISTS idx_memories_marker ON memories(marker_id);
     CREATE INDEX IF NOT EXISTS idx_world_msg_world ON world_messages(world_id);
@@ -207,6 +214,7 @@ export function initDb() {
     CREATE INDEX IF NOT EXISTS idx_capsules_world ON time_capsules(world_id);
     CREATE INDEX IF NOT EXISTS idx_wishlist_votes_world ON wishlist_votes(world_id);
     CREATE INDEX IF NOT EXISTS idx_main_world_blocks_owner ON main_world_blocks(owner_id);
+    CREATE INDEX IF NOT EXISTS idx_world_allowed_users_world ON world_allowed_users(world_id);
   `);
 
   // Safe additive column migrations for existing SQLite databases
@@ -217,6 +225,11 @@ export function initDb() {
   }
   try {
     db.exec(`ALTER TABLE users ADD COLUMN is_guest_quick INTEGER NOT NULL DEFAULT 0;`);
+  } catch {
+    // column already exists
+  }
+  try {
+    db.exec(`ALTER TABLE worlds ADD COLUMN privacy TEXT NOT NULL DEFAULT 'public';`);
   } catch {
     // column already exists
   }
@@ -327,13 +340,107 @@ export function getBlockedMainWorldUserIds(ownerId) {
     .map((r) => Number(r.blocked_user_id));
 }
 
+export function getCustomWorldAllowedUserIds(worldId) {
+  if (!worldId) return [];
+  return db
+    .prepare('SELECT user_id FROM world_allowed_users WHERE world_id = ? ORDER BY created_at ASC')
+    .all(worldId)
+    .map((r) => Number(r.user_id));
+}
+
+export function isUserAllowedInCustomWorld(worldId, userId) {
+  if (!worldId || !userId) return false;
+  const row = db
+    .prepare('SELECT 1 FROM world_allowed_users WHERE world_id = ? AND user_id = ?')
+    .get(worldId, userId);
+  return Boolean(row);
+}
+
+export function canJoinCustomWorld(world, viewerId) {
+  if (!world || world.type !== 'custom') return { allowed: false, reason: '自定义世界不存在' };
+  const privacy = world.privacy || 'public';
+  if (viewerId && Number(world.owner_id) === Number(viewerId)) {
+    return { allowed: true };
+  }
+  if (privacy === 'public') {
+    return { allowed: true };
+  }
+  if (privacy === 'private') {
+    return { allowed: false, reason: '该自定义世界已设为仅自己可见' };
+  }
+  if (!viewerId) {
+    if (privacy === 'selected_friends') {
+      return { allowed: false, reason: '该自定义世界仅对创建者指定的部分好友可见，请先登录' };
+    }
+    if (privacy === 'mutual_friends') {
+      return { allowed: false, reason: '该自定义世界仅对共同好友可见，请先登录' };
+    }
+    return { allowed: false, reason: '该自定义世界仅对创建者的好友可见，请先登录' };
+  }
+  if (privacy === 'selected_friends') {
+    if (isUserAllowedInCustomWorld(world.id, viewerId)) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: '该自定义世界仅对创建者指定的部分好友开放' };
+  }
+  const friend = areFriends(world.owner_id, viewerId);
+  if (privacy === 'friends') {
+    if (!friend) {
+      return { allowed: false, reason: '该自定义世界仅对创建者的好友开放，请先添加创建者为好友' };
+    }
+    return { allowed: true };
+  }
+  if (privacy === 'mutual_friends') {
+    if (!friend) {
+      return { allowed: false, reason: '该自定义世界仅对共同好友开放，请先添加创建者为好友' };
+    }
+    if (getMutualFriendCount(world.owner_id, viewerId) < 1) {
+      return { allowed: false, reason: '该自定义世界仅对共同好友开放，你与创建者暂无共同好友' };
+    }
+    return { allowed: true };
+  }
+  return { allowed: true };
+}
+
+export function canPreviewCustomWorldWithCode(world, viewerId, shareCode) {
+  if (!world || world.type !== 'custom') return { allowed: false, reason: '自定义世界不存在' };
+  if (viewerId) {
+    const access = canAccessWorld(world, viewerId);
+    if (access.allowed) return access;
+    if (shareCode && shareCode === world.code) {
+      const joinCheck = canJoinCustomWorld(world, viewerId);
+      if (joinCheck.allowed) return { allowed: true, canEdit: false };
+      return { allowed: false, reason: joinCheck.reason };
+    }
+    return access;
+  }
+  if (shareCode && shareCode === world.code) {
+    const joinCheck = canJoinCustomWorld(world, null);
+    if (joinCheck.allowed) return { allowed: true, canEdit: false };
+    return { allowed: false, reason: joinCheck.reason };
+  }
+  return { allowed: false, reason: '请先加入该自定义世界' };
+}
+
 export function canAccessWorld(world, viewerId) {
   if (!world) return { allowed: false, reason: '世界不存在' };
   if (world.type === 'custom') {
-    const isMember = db
-      .prepare('SELECT 1 FROM world_members WHERE world_id = ? AND user_id = ?')
-      .get(world.id, viewerId);
+    if (viewerId && Number(world.owner_id) === Number(viewerId)) {
+      return { allowed: true, canEdit: true };
+    }
+    const joinCheck = canJoinCustomWorld(world, viewerId);
+    if (!joinCheck.allowed) {
+      return { allowed: false, reason: joinCheck.reason };
+    }
+    const isMember = viewerId
+      ? db
+          .prepare('SELECT 1 FROM world_members WHERE world_id = ? AND user_id = ?')
+          .get(world.id, viewerId)
+      : null;
     if (isMember) return { allowed: true, canEdit: true };
+    if ((world.privacy || 'public') === 'selected_friends' && isUserAllowedInCustomWorld(world.id, viewerId)) {
+      return { allowed: true, canEdit: true };
+    }
     return { allowed: false, reason: '请先通过世界 ID 码加入该自定义世界' };
   }
   // Main world privacy

@@ -1,5 +1,11 @@
 export type PrivacyLevel = 'public' | 'friends' | 'private';
 export type MainWorldPrivacy = 'public' | 'friends' | 'mutual_friends' | 'private';
+export type CustomWorldPrivacy =
+  | 'public'
+  | 'friends'
+  | 'mutual_friends'
+  | 'selected_friends'
+  | 'private';
 export type MarkerStatus = 'visited' | 'wishlist';
 export type TabKey = 'home' | 'friends' | 'messages' | 'profile';
 export type WorldTemplateKey = 'default' | 'graduation' | 'treasure' | 'couple' | 'wishlist_pool';
@@ -40,6 +46,9 @@ export interface World {
   description: string;
   coverTheme: string;
   template?: WorldTemplateKey;
+  privacy?: CustomWorldPrivacy;
+  allowedUserIds?: number[];
+  allowedCount?: number;
   ownerId: number;
   owner: User | null;
   memberCount: number;

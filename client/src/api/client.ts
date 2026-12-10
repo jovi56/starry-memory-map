@@ -1,5 +1,6 @@
 import type {
   CityGlow,
+  CustomWorldPrivacy,
   DmConversation,
   FriendItem,
   FriendProfileDetail,
@@ -115,9 +116,19 @@ export const api = {
     description?: string;
     coverTheme?: string;
     template?: WorldTemplateKey;
+    privacy?: CustomWorldPrivacy;
+    allowedUserIds?: number[];
   }) =>
     request<{ world: World }>('/api/worlds/custom', {
       method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  updateCustomWorldPrivacy: (
+    worldId: number,
+    body: { privacy: CustomWorldPrivacy; allowedUserIds?: number[] }
+  ) =>
+    request<{ world: World }>(`/api/worlds/${worldId}/privacy`, {
+      method: 'PATCH',
       body: JSON.stringify(body),
     }),
   joinCustomWorld: (code: string) =>

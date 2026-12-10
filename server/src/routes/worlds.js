@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   canAccessWorld,
+  canJoinCustomWorld,
   createNotification,
   db,
   generateWorldCode,
@@ -13,8 +14,69 @@ const router = Router();
 router.use(authMiddleware);
 
 const ALLOWED_TEMPLATES = new Set(['default', 'graduation', 'treasure', 'couple', 'wishlist_pool']);
+const ALLOWED_CUSTOM_PRIVACIES = new Set([
+  'public',
+  'friends',
+  'mutual_friends',
+  'selected_friends',
+  'private',
+]);
 
-// Get user's own Main World + joined Custom Worlds
+function syncCustomWorldAllowedUsers(world, owner, rawUserIds, notifyNew = false) {
+  const ownerId = Number(owner.id);
+  const existingAllowed = new Set(
+    db
+      .prepare('SELECT user_id FROM world_allowed_users WHERE world_id = ?')
+      .all(world.id)
+      .map((r) => Number(r.user_id))
+  );
+  const cleanIds = [
+    ...new Set(
+      (Array.isArray(rawUserIds) ? rawUserIds : [])
+        .map(Number)
+        .filter((id) => Number.isInteger(id) && id > 0 && id !== ownerId)
+    ),
+  ];
+
+  db.prepare('DELETE FROM world_allowed_users WHERE world_id = ?').run(world.id);
+  const userExists = db.prepare('SELECT id FROM users WHERE id = ?');
+  const insertAllowed = db.prepare(
+    'INSERT OR IGNORE INTO world_allowed_users (world_id, user_id) VALUES (?, ?)'
+  );
+  const insertMember = db.prepare(
+    `INSERT OR IGNORE INTO world_members (world_id, user_id, role) VALUES (?, ?, 'member')`
+  );
+
+  const newlyInvited = [];
+  for (const uid of cleanIds) {
+    if (!userExists.get(uid)) continue;
+    insertAllowed.run(world.id, uid);
+    insertMember.run(world.id, uid);
+    if (!existingAllowed.has(uid)) {
+      newlyInvited.push(uid);
+    }
+  }
+
+  if (notifyNew && newlyInvited.length > 0) {
+    for (const uid of newlyInvited) {
+      createNotification({
+        userId: uid,
+        actorId: ownerId,
+        worldId: world.id,
+        type: 'world_joined',
+        title: `${owner.nickname} 邀请你加入专属自定义世界「${world.name}」`,
+        body: '点击顶部「自定义世界」下拉列表即可进入共建 ✨',
+      });
+    }
+    pushToUsers(newlyInvited, {
+      type: 'notification',
+      worldId: world.id,
+      title: `${owner.nickname} 邀请你加入自定义世界「${world.name}」`,
+    });
+  }
+}
+
+// Get user's own Main World + joined Custom Worlds (filters out worlds where access was revoked)
 router.get('/mine', (req, res) => {
   const userId = req.user.id;
   const mainWorld = db
@@ -28,7 +90,8 @@ router.get('/mine', (req, res) => {
        WHERE wm.user_id = ? AND w.type = 'custom'
        ORDER BY wm.joined_at DESC`
     )
-    .all(userId);
+    .all(userId)
+    .filter((w) => canAccessWorld(w, userId).allowed);
 
   res.json({
     mainWorld: mainWorld ? enrichWorld(mainWorld, userId) : null,
@@ -36,19 +99,22 @@ router.get('/mine', (req, res) => {
   });
 });
 
-// Create a new Custom World (generates 6-digit shareable code + supports viral templates)
+// Create a new Custom World (with privacy setting + optional selected friends)
 router.post('/custom', (req, res) => {
-  const { name, description, coverTheme, template } = req.body || {};
+  const { name, description, coverTheme, template, privacy, allowedUserIds } = req.body || {};
   const cleanName = String(name || '').trim();
   if (cleanName.length < 1 || cleanName.length > 30) {
     return res.status(400).json({ error: '世界名称需在 1-30 个字符之间' });
   }
   const cleanTemplate = ALLOWED_TEMPLATES.has(String(template || '')) ? String(template) : 'default';
+  const cleanPrivacy = ALLOWED_CUSTOM_PRIVACIES.has(String(privacy || ''))
+    ? String(privacy)
+    : 'public';
   const code = generateWorldCode();
   const result = db
     .prepare(
-      `INSERT INTO worlds (code, type, name, description, owner_id, cover_theme, template)
-       VALUES (?, 'custom', ?, ?, ?, ?, ?)`
+      `INSERT INTO worlds (code, type, name, description, owner_id, cover_theme, template, privacy)
+       VALUES (?, 'custom', ?, ?, ?, ?, ?, ?)`
     )
     .run(
       code,
@@ -56,7 +122,8 @@ router.post('/custom', (req, res) => {
       String(description || '').trim().slice(0, 140),
       req.user.id,
       String(coverTheme || 'nebula-blue'),
-      cleanTemplate
+      cleanTemplate,
+      cleanPrivacy
     );
 
   const worldId = Number(result.lastInsertRowid);
@@ -66,10 +133,39 @@ router.post('/custom', (req, res) => {
   );
 
   const world = db.prepare('SELECT * FROM worlds WHERE id = ?').get(worldId);
+  if (cleanPrivacy === 'selected_friends') {
+    syncCustomWorldAllowedUsers(world, req.user, allowedUserIds, true);
+  }
+
   res.status(201).json({ world: enrichWorld(world, req.user.id) });
 });
 
-// Join a Custom World by its ID code (open join per user requirement)
+// Update a Custom World's privacy & allowed friends (owner only)
+router.patch('/:id/privacy', (req, res) => {
+  const worldId = Number(req.params.id);
+  const world = db.prepare(`SELECT * FROM worlds WHERE id = ? AND type = 'custom'`).get(worldId);
+  if (!world) return res.status(404).json({ error: '自定义世界不存在' });
+  if (Number(world.owner_id) !== Number(req.user.id)) {
+    return res.status(403).json({ error: '只有该自定义世界的创建者才能修改权限' });
+  }
+
+  const nextPrivacy = ALLOWED_CUSTOM_PRIVACIES.has(String(req.body?.privacy || ''))
+    ? String(req.body.privacy)
+    : world.privacy || 'public';
+
+  db.prepare('UPDATE worlds SET privacy = ? WHERE id = ?').run(nextPrivacy, worldId);
+  const updatedWorld = db.prepare('SELECT * FROM worlds WHERE id = ?').get(worldId);
+
+  if (nextPrivacy === 'selected_friends') {
+    syncCustomWorldAllowedUsers(updatedWorld, req.user, req.body?.allowedUserIds, true);
+  } else if (Array.isArray(req.body?.allowedUserIds)) {
+    syncCustomWorldAllowedUsers(updatedWorld, req.user, req.body.allowedUserIds, false);
+  }
+
+  res.json({ world: enrichWorld(updatedWorld, req.user.id) });
+});
+
+// Join a Custom World by its ID code (enforces custom world privacy!)
 router.post('/join', (req, res) => {
   const code = String(req.body?.code || '').trim();
   if (!code) {
@@ -80,6 +176,11 @@ router.post('/join', (req, res) => {
     .get(code);
   if (!world) {
     return res.status(404).json({ error: '未找到该 ID 码对应的自定义世界' });
+  }
+
+  const joinCheck = canJoinCustomWorld(world, req.user.id);
+  if (!joinCheck.allowed) {
+    return res.status(403).json({ error: joinCheck.reason || '无权加入该自定义世界' });
   }
 
   const existing = db
@@ -116,7 +217,7 @@ router.post('/join', (req, res) => {
   res.json({ world: enrichWorld(world, req.user.id), alreadyMember: Boolean(existing) });
 });
 
-// Search custom worlds by code or name
+// Search custom worlds by code or name (hides other users' private worlds)
 router.get('/search', (req, res) => {
   const q = String(req.query.q || '').trim();
   if (!q) return res.json({ worlds: [] });
@@ -125,9 +226,19 @@ router.get('/search', (req, res) => {
     .prepare(
       `SELECT * FROM worlds
        WHERE type = 'custom' AND (code = ? OR name LIKE ?)
-       ORDER BY created_at DESC LIMIT 15`
+       ORDER BY created_at DESC LIMIT 20`
     )
-    .all(q, `%${q}%`);
+    .all(q, `%${q}%`)
+    .filter((w) => {
+      const p = w.privacy || 'public';
+      if (p === 'private' && Number(w.owner_id) !== Number(req.user.id)) return false;
+      if (p === 'selected_friends' && !canJoinCustomWorld(w, req.user.id).allowed) {
+        // Hide unlisted selected-friends worlds from name search; only show if exact code entered
+        return w.code === q;
+      }
+      return true;
+    })
+    .slice(0, 15);
 
   const result = rows.map((w) => {
     const joined = Boolean(
@@ -135,7 +246,7 @@ router.get('/search', (req, res) => {
     );
     return {
       ...enrichWorld(w, req.user.id),
-      joined,
+      joined: joined && canAccessWorld(w, req.user.id).allowed,
     };
   });
 
