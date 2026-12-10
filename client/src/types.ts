@@ -6,6 +6,25 @@ export type CustomWorldPrivacy =
   | 'mutual_friends'
   | 'selected_friends'
   | 'private';
+export type MarkerVisibility =
+  | 'public'
+  | 'friends'
+  | 'selected_friends'
+  | 'exclude_friends'
+  | 'private';
+export type MarkerIconKey =
+  | 'star4'
+  | 'moon'
+  | 'compass'
+  | 'diamond'
+  | 'spark'
+  | 'orbit'
+  | 'crystal'
+  | 'crown'
+  | 'star5'
+  | 'flame'
+  | 'heart'
+  | 'feather';
 export type MarkerStatus = 'visited' | 'wishlist';
 export type TabKey = 'home' | 'friends' | 'messages' | 'profile';
 export type WorldTemplateKey = 'default' | 'graduation' | 'treasure' | 'couple' | 'wishlist_pool';
@@ -18,6 +37,8 @@ export interface User {
   avatarColor: string;
   avatarUrl?: string;
   coverUrl?: string;
+  markerIcon?: MarkerIconKey;
+  markerColor?: string;
   bio: string;
   mainWorldPrivacy: MainWorldPrivacy;
   isGuestQuick?: boolean;
@@ -96,6 +117,9 @@ export interface Marker {
     uid: string;
     nickname: string;
     avatarColor: string;
+    avatarUrl?: string;
+    markerIcon?: MarkerIconKey;
+    markerColor?: string;
   };
   province: string;
   city: string;
@@ -104,6 +128,9 @@ export interface Marker {
   lng: number;
   lat: number;
   status: MarkerStatus;
+  visibility?: MarkerVisibility;
+  visibilityUserIds?: number[];
+  visibilityTargetCount?: number;
   visitedAt: string;
   note: string;
   memoryCount: number;

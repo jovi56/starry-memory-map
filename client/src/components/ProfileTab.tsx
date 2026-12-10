@@ -24,11 +24,23 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../api/client';
-import type { MainWorldPrivacy, PrivacyBlockFriendItem, User, UserStats } from '../types';
+import type {
+  MainWorldPrivacy,
+  MarkerIconKey,
+  PrivacyBlockFriendItem,
+  User,
+  UserStats,
+} from '../types';
 import { compressImageFile } from '../utils/exifParser';
+import {
+  MARKER_COLOR_PRESETS,
+  MARKER_ICON_PRESETS,
+  resolveUserBadge,
+} from '../utils/userBadge';
 import { ProfileMenuDrawer } from './ProfileMenuDrawer';
 import { UserAvatar } from './UserAvatar';
 import { UserCardModal } from './UserCardModal';
+import { UserStarBadge } from './UserStarBadge';
 
 interface ProfileTabProps {
   user: User;
@@ -129,7 +141,14 @@ export function ProfileTab({
   const [modalNick, setModalNick] = useState(user.nickname);
   const [modalBio, setModalBio] = useState(user.bio);
   const [modalAvatarColor, setModalAvatarColor] = useState(user.avatarColor);
+  const resolvedMyBadge = resolveUserBadge(user);
   const [modalCoverUrl, setModalCoverUrl] = useState(user.coverUrl || '');
+  const [modalMarkerIcon, setModalMarkerIcon] = useState<MarkerIconKey>(
+    resolvedMyBadge.markerIcon
+  );
+  const [modalMarkerColor, setModalMarkerColor] = useState<string>(
+    resolvedMyBadge.markerColor
+  );
   const [savingModal, setSavingModal] = useState(false);
 
   // Uploads
@@ -154,14 +173,25 @@ export function ProfileTab({
   const [blockSearch, setBlockSearch] = useState('');
 
   useEffect(() => {
+    const nextBadge = resolveUserBadge(user);
     setInlineNick(user.nickname);
     setInlineBio(user.bio);
     setModalNick(user.nickname);
     setModalBio(user.bio);
     setModalAvatarColor(user.avatarColor);
     setModalCoverUrl(user.coverUrl || '');
+    setModalMarkerIcon(nextBadge.markerIcon);
+    setModalMarkerColor(nextBadge.markerColor);
     setPrivacy(user.mainWorldPrivacy);
-  }, [user.nickname, user.bio, user.avatarColor, user.coverUrl, user.mainWorldPrivacy]);
+  }, [
+    user.nickname,
+    user.bio,
+    user.avatarColor,
+    user.coverUrl,
+    user.markerIcon,
+    user.markerColor,
+    user.mainWorldPrivacy,
+  ]);
 
   useEffect(() => {
     let active = true;
@@ -294,6 +324,8 @@ export function ProfileTab({
         bio: modalBio.trim(),
         avatarColor: modalAvatarColor,
         coverUrl: modalCoverUrl,
+        markerIcon: modalMarkerIcon,
+        markerColor: modalMarkerColor,
       });
       onUserUpdated(res.user);
       setShowEditModal(false);
@@ -913,6 +945,73 @@ export function ProfileTab({
                 />
                 <div className="mt-1 text-right text-[10px] text-slate-500">
                   {modalBio.length}/120
+                </div>
+              </div>
+
+              {/* Personal Unique Starlight Marker Badge Customizer */}
+              <div>
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-xs font-medium text-slate-300">专属点亮星标样式</span>
+                  <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-300">
+                    <UserStarBadge
+                      markerIcon={modalMarkerIcon}
+                      markerColor={modalMarkerColor}
+                      variant="visited"
+                      size="sm"
+                    />
+                    <UserStarBadge
+                      markerIcon={modalMarkerIcon}
+                      markerColor={modalMarkerColor}
+                      variant="wishlist"
+                      size="sm"
+                    />
+                  </span>
+                </div>
+                <div className="rounded-2xl bg-cosmos-950/65 p-3 ring-1 ring-white/10">
+                  <div className="grid grid-cols-6 gap-1.5">
+                    {MARKER_ICON_PRESETS.map((preset) => {
+                      const active = modalMarkerIcon === preset.key;
+                      return (
+                        <button
+                          key={preset.key}
+                          type="button"
+                          title={preset.label}
+                          onClick={() => setModalMarkerIcon(preset.key)}
+                          className={`flex flex-col items-center gap-1 rounded-xl border py-1.5 transition ${
+                            active
+                              ? 'border-sky-300/65 bg-sky-500/20 text-white'
+                              : 'border-white/5 bg-white/[0.03] text-slate-400 hover:bg-white/[0.08] hover:text-white'
+                          }`}
+                        >
+                          <UserStarBadge
+                            markerIcon={preset.key}
+                            markerColor={modalMarkerColor}
+                            size="xs"
+                          />
+                          <span className="text-[9px] leading-none">
+                            {preset.label.slice(0, 2)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                    {MARKER_COLOR_PRESETS.map((c) => {
+                      const active = modalMarkerColor.toLowerCase() === c.hex.toLowerCase();
+                      return (
+                        <button
+                          key={c.hex}
+                          type="button"
+                          title={c.label}
+                          onClick={() => setModalMarkerColor(c.hex)}
+                          className={`h-6 w-6 rounded-full transition hover:scale-110 ${
+                            active ? 'ring-2 ring-white ring-offset-2 ring-offset-cosmos-950' : 'ring-1 ring-white/25'
+                          }`}
+                          style={{ backgroundColor: c.hex }}
+                        />
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
 

@@ -3,7 +3,14 @@ import multer from 'multer';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { areFriends, canAccessWorld, canPreviewCustomWorldWithCode, createNotification, db } from '../db.js';
+import {
+  areFriends,
+  canAccessWorld,
+  canPreviewCustomWorldWithCode,
+  canViewMarker,
+  createNotification,
+  db,
+} from '../db.js';
 import { authMiddleware, optionalAuthMiddleware } from '../auth.js';
 import { pushToUsers } from '../ws.js';
 import { isCloudPersistenceEnabled, saveUploadToCloud } from '../cloudPersistence.js';
@@ -92,6 +99,9 @@ router.get('/marker/:markerId', optionalAuthMiddleware, (req, res) => {
   }
 
   if (!allowed) return res.status(403).json({ error: denyReason });
+  if (!canViewMarker(marker, viewerId)) {
+    return res.status(403).json({ error: '该标记已设置隐私权限，暂不可查看' });
+  }
 
   const rows = db
     .prepare(
@@ -172,6 +182,9 @@ router.post('/marker/:markerId', authMiddleware, (req, res) => {
   const world = db.prepare('SELECT * FROM worlds WHERE id = ?').get(marker.world_id);
   const access = canAccessWorld(world, req.user.id);
   if (!access.allowed) return res.status(403).json({ error: access.reason });
+  if (!canViewMarker(marker, req.user.id)) {
+    return res.status(403).json({ error: '你暂无权限在该标记下发表回忆' });
+  }
 
   const { content, images, tags, visitDate, visibility, parentId, replyToUserId } = req.body || {};
   const cleanContent = String(content || '').trim();

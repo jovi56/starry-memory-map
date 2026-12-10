@@ -1,5 +1,11 @@
 import { Router } from 'express';
-import { canAccessWorld, canPreviewCustomWorldWithCode, createNotification, db } from '../db.js';
+import {
+  canAccessWorld,
+  canPreviewCustomWorldWithCode,
+  canViewMarker,
+  createNotification,
+  db,
+} from '../db.js';
 import { optionalAuthMiddleware } from '../auth.js';
 import { pushToUsers } from '../ws.js';
 
@@ -186,9 +192,11 @@ router.get('/world/:worldId', (req, res) => {
     return res.status(403).json({ error: access.reason });
   }
 
+  const viewerId = req.user ? req.user.id : null;
   const allMarkers = db
     .prepare('SELECT * FROM markers WHERE world_id = ? ORDER BY created_at DESC')
-    .all(worldId);
+    .all(worldId)
+    .filter((m) => canViewMarker(m, viewerId));
 
   if (allMarkers.length < 2) {
     return res.status(400).json({ error: '该世界至少需要 2 个标记地点才能开启地理挑战' });

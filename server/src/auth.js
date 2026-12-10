@@ -1,5 +1,5 @@
 import jwt from 'jsonwebtoken';
-import { db } from './db.js';
+import { db, resolveUserMarkerStyle } from './db.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'starry-memory-map-dev-secret-2026';
 
@@ -17,6 +17,7 @@ export function verifyToken(token) {
 
 export function sanitizeUser(row) {
   if (!row) return null;
+  const { markerIcon, markerColor } = resolveUserMarkerStyle(row);
   return {
     id: row.id,
     uid: row.uid,
@@ -25,6 +26,8 @@ export function sanitizeUser(row) {
     avatarColor: row.avatar_color,
     avatarUrl: row.avatar_url || '',
     coverUrl: row.cover_url || '',
+    markerIcon,
+    markerColor,
     bio: row.bio || '',
     mainWorldPrivacy: row.main_world_privacy || 'friends',
     isGuestQuick: Boolean(row.is_guest_quick),

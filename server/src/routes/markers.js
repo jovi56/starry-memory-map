@@ -1,5 +1,14 @@
 import { Router } from 'express';
-import { canAccessWorld, createNotification, db } from '../db.js';
+import {
+  canAccessWorld,
+  canViewMarker,
+  createNotification,
+  db,
+  getMarkerVisibilityUserIds,
+  MARKER_VISIBILITY_VALUES,
+  resolveUserMarkerStyle,
+  setMarkerVisibilityUsers,
+} from '../db.js';
 import { authMiddleware } from '../auth.js';
 import { pushToUsers } from '../ws.js';
 import { reverseGeocodeWorld, searchRealWorldLocations } from '../services/geocoder.js';
@@ -242,18 +251,43 @@ router.post('/world/:worldId', (req, res) => {
     return res.status(403).json({ error: access.reason || '你没有权限在此世界添加标记' });
   }
 
-  const { province, city, town, placeName, lng, lat, status, visitedAt, note } = req.body || {};
+  const {
+    province,
+    city,
+    town,
+    placeName,
+    lng,
+    lat,
+    status,
+    visitedAt,
+    note,
+    visibility,
+    visibilityUserIds,
+  } = req.body || {};
   if (!city || lng === undefined || lat === undefined) {
     return res.status(400).json({ error: '请选择城市和具体坐标位置' });
   }
   const cleanStatus = status === 'wishlist' ? 'wishlist' : 'visited';
   const cleanTown = String(town || '').trim();
   const cleanPlaceName = String(placeName || (cleanTown ? `${city}·${cleanTown}` : city)).trim();
+  const cleanVisibility = MARKER_VISIBILITY_VALUES.includes(visibility) ? visibility : 'public';
+  const rawVisUserIds = Array.isArray(visibilityUserIds)
+    ? visibilityUserIds
+        .map(Number)
+        .filter((id) => Number.isInteger(id) && id > 0 && id !== Number(req.user.id))
+    : [];
+
+  if (cleanVisibility === 'selected_friends' && rawVisUserIds.length === 0) {
+    return res.status(400).json({ error: '设为「部分好友可见」时，请至少选择 1 位好友' });
+  }
+  if (cleanVisibility === 'exclude_friends' && rawVisUserIds.length === 0) {
+    return res.status(400).json({ error: '设为「不让谁看」时，请至少选择 1 位好友' });
+  }
 
   const result = db
     .prepare(
-      `INSERT INTO markers (world_id, creator_id, province, city, town, place_name, lng, lat, status, visited_at, note)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO markers (world_id, creator_id, province, city, town, place_name, lng, lat, status, visibility, visited_at, note)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       worldId,
@@ -265,20 +299,45 @@ router.post('/world/:worldId', (req, res) => {
       Number(lng),
       Number(lat),
       cleanStatus,
+      cleanVisibility,
       String(visitedAt || (cleanStatus === 'visited' ? new Date().toISOString().slice(0, 10) : '')),
       String(note || '').trim().slice(0, 200)
     );
 
   const markerId = Number(result.lastInsertRowid);
+  const visMode =
+    cleanVisibility === 'selected_friends'
+      ? 'allow'
+      : cleanVisibility === 'exclude_friends'
+        ? 'exclude'
+        : null;
+  const savedVisIds = visMode
+    ? setMarkerVisibilityUsers(markerId, visMode, rawVisUserIds, req.user.id)
+    : [];
 
-  // Notify world owner / members
+  const created = db
+    .prepare(
+      `SELECT m.*,
+              u.uid AS creator_uid,
+              u.nickname AS creator_nickname,
+              u.avatar_color AS creator_avatar_color,
+              u.avatar_url AS creator_avatar_url,
+              u.marker_icon AS creator_marker_icon,
+              u.marker_color AS creator_marker_color
+       FROM markers m JOIN users u ON u.id = m.creator_id WHERE m.id = ?`
+    )
+    .get(markerId);
+
+  // Notify world owner / members ONLY if they have permission to view this marker
   const recipients = new Set();
   if (world.type === 'custom') {
     const members = db
       .prepare('SELECT user_id FROM world_members WHERE world_id = ? AND user_id != ?')
       .all(worldId, req.user.id);
-    for (const m of members) recipients.add(m.user_id);
-  } else if (world.owner_id !== req.user.id) {
+    for (const m of members) {
+      if (canViewMarker(created, m.user_id)) recipients.add(m.user_id);
+    }
+  } else if (world.owner_id !== req.user.id && canViewMarker(created, world.owner_id)) {
     recipients.add(world.owner_id);
   }
 
@@ -299,12 +358,12 @@ router.post('/world/:worldId', (req, res) => {
     pushToUsers(Array.from(recipients), { type: 'notification', worldId, markerId, title });
   }
 
-  const created = db
-    .prepare(
-      `SELECT m.*, u.uid AS creator_uid, u.nickname AS creator_nickname, u.avatar_color AS creator_avatar_color
-       FROM markers m JOIN users u ON u.id = m.creator_id WHERE m.id = ?`
-    )
-    .get(markerId);
+  const creatorStyle = resolveUserMarkerStyle({
+    id: created.creator_id,
+    uid: created.creator_uid,
+    marker_icon: created.creator_marker_icon,
+    marker_color: created.creator_marker_color,
+  });
 
   res.status(201).json({
     marker: {
@@ -316,6 +375,9 @@ router.post('/world/:worldId', (req, res) => {
         uid: created.creator_uid,
         nickname: created.creator_nickname,
         avatarColor: created.creator_avatar_color,
+        avatarUrl: created.creator_avatar_url || '',
+        markerIcon: creatorStyle.markerIcon,
+        markerColor: creatorStyle.markerColor,
       },
       province: created.province,
       city: created.city,
@@ -324,6 +386,9 @@ router.post('/world/:worldId', (req, res) => {
       lng: created.lng,
       lat: created.lat,
       status: created.status,
+      visibility: created.visibility || 'public',
+      visibilityUserIds: savedVisIds,
+      visibilityTargetCount: savedVisIds.length,
       visitedAt: created.visited_at || '',
       note: created.note || '',
       memoryCount: 0,
@@ -339,6 +404,9 @@ router.post('/:markerId/react', (req, res) => {
   const markerId = Number(req.params.markerId);
   const marker = db.prepare('SELECT * FROM markers WHERE id = ?').get(markerId);
   if (!marker) return res.status(404).json({ error: '标记不存在' });
+  if (!canViewMarker(marker, req.user.id)) {
+    return res.status(403).json({ error: '你暂无权限查看或互动该标记' });
+  }
 
   const world = db.prepare('SELECT * FROM worlds WHERE id = ?').get(marker.world_id);
   if (!world) return res.status(404).json({ error: '世界不存在' });
@@ -461,11 +529,14 @@ router.post('/:markerId/react', (req, res) => {
   res.json({ active, reactions, cityGlow });
 });
 
-// Toggle wishlist <-> visited or update note
+// Toggle wishlist <-> visited, update note, or update marker visibility (creator only for visibility)
 router.patch('/:markerId', (req, res) => {
   const markerId = Number(req.params.markerId);
   const marker = db.prepare('SELECT * FROM markers WHERE id = ?').get(markerId);
   if (!marker) return res.status(404).json({ error: '标记不存在' });
+  if (!canViewMarker(marker, req.user.id)) {
+    return res.status(403).json({ error: '无权访问该标记' });
+  }
 
   const world = db.prepare('SELECT * FROM worlds WHERE id = ?').get(marker.world_id);
   const access = canAccessWorld(world, req.user.id);
@@ -485,11 +556,57 @@ router.patch('/:markerId', (req, res) => {
         ? new Date().toISOString().slice(0, 10)
         : marker.visited_at;
 
-  db.prepare(
-    `UPDATE markers SET status = ?, note = ?, visited_at = ?, updated_at = datetime('now', 'localtime') WHERE id = ?`
-  ).run(nextStatus, nextNote, nextVisitedAt, markerId);
+  let nextVisibility = marker.visibility || 'public';
+  let nextVisUserIds;
+  if (req.body?.visibility !== undefined) {
+    if (Number(marker.creator_id) !== Number(req.user.id)) {
+      return res.status(403).json({ error: '仅标记创建者可修改该标记的隐私权限' });
+    }
+    if (!MARKER_VISIBILITY_VALUES.includes(req.body.visibility)) {
+      return res.status(400).json({ error: '无效的隐私权限选项' });
+    }
+    nextVisibility = req.body.visibility;
+    const rawIds = Array.isArray(req.body?.visibilityUserIds)
+      ? req.body.visibilityUserIds
+          .map(Number)
+          .filter((id) => Number.isInteger(id) && id > 0 && id !== Number(marker.creator_id))
+      : [];
+    if (nextVisibility === 'selected_friends' && rawIds.length === 0) {
+      return res.status(400).json({ error: '设为「部分好友可见」时，请至少选择 1 位好友' });
+    }
+    if (nextVisibility === 'exclude_friends' && rawIds.length === 0) {
+      return res.status(400).json({ error: '设为「不让谁看」时，请至少选择 1 位好友' });
+    }
+    const visMode =
+      nextVisibility === 'selected_friends'
+        ? 'allow'
+        : nextVisibility === 'exclude_friends'
+          ? 'exclude'
+          : null;
+    nextVisUserIds = setMarkerVisibilityUsers(markerId, visMode, rawIds, marker.creator_id);
+  } else {
+    const existingMode =
+      nextVisibility === 'selected_friends'
+        ? 'allow'
+        : nextVisibility === 'exclude_friends'
+          ? 'exclude'
+          : null;
+    nextVisUserIds = existingMode ? getMarkerVisibilityUserIds(markerId, existingMode) : [];
+  }
 
-  res.json({ ok: true, status: nextStatus, note: nextNote, visitedAt: nextVisitedAt });
+  db.prepare(
+    `UPDATE markers SET status = ?, note = ?, visited_at = ?, visibility = ?, updated_at = datetime('now', 'localtime') WHERE id = ?`
+  ).run(nextStatus, nextNote, nextVisitedAt, nextVisibility, markerId);
+
+  res.json({
+    ok: true,
+    status: nextStatus,
+    note: nextNote,
+    visitedAt: nextVisitedAt,
+    visibility: nextVisibility,
+    visibilityUserIds: nextVisUserIds,
+    visibilityTargetCount: nextVisUserIds.length,
+  });
 });
 
 // Delete marker

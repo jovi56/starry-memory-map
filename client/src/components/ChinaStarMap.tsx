@@ -22,6 +22,7 @@ import type {
   TimeCapsuleItem,
 } from '../types';
 import { gcj02ToWgs84, outOfChina, wgs84ToGcj02 } from '../utils/coordTransform';
+import { buildMarkerIconSvgString, hexToRgba, resolveUserBadge } from '../utils/userBadge';
 
 export type MapRegionMode = 'china' | 'world';
 type MapStyleId = 'starry' | 'standard' | 'satellite';
@@ -587,12 +588,12 @@ export function ChinaStarMap({
       const [lat, lng] = toDisplayLatLng(m.lng, m.lat, activeCoordSys);
       const pt = map.latLngToContainerPoint([lat, lng]);
       const rawText = m.town || m.city.replace(/市|地区|自治州/g, '');
-      const estW = Math.min(156, Math.max(44, rawText.length * 13 + 22));
+      const estW = Math.min(168, Math.max(54, rawText.length * 13 + 32));
       const estH = 26;
       const box = {
         left: pt.x - estW / 2 - padX,
         right: pt.x + estW / 2 + padX,
-        top: pt.y - 14 - estH - padY,
+        top: pt.y - 16 - estH - padY,
         bottom: pt.y - 10 + padY,
       };
 
@@ -607,40 +608,70 @@ export function ChinaStarMap({
       }
     }
 
+    const distinctCreatorCount = new Set(visibleMarkers.map((m) => m.creatorId)).size;
+
     for (const m of visibleMarkers) {
       const [lat, lng] = toDisplayLatLng(m.lng, m.lat, activeCoordSys);
       const isSelected = m.id === selectedMarkerId;
       const isVisited = m.status === 'visited';
+      const badge = resolveUserBadge(m.creator);
       const shortLabel = escapeHtml(m.town || m.city.replace(/市|地区|自治州/g, ''));
+      const creatorTag =
+        distinctCreatorCount > 1 || isSelected
+          ? `<span class="star-marker-creator-name">${escapeHtml(m.creator.nickname.slice(0, 6))}</span>`
+          : '';
+      const privateLock =
+        m.visibility && m.visibility !== 'public'
+          ? '<span style="font-size:10px;opacity:0.85;margin-left:1px;" title="已设隐私权限">🔒</span>'
+          : '';
       const showLabelAtRest = labelVisibleIds.has(m.id) || isSelected;
 
       // Hidden-at-rest labels smoothly reveal on pointer hover so zero information is lost
       const labelHtml = `<div class="star-marker-label ${isVisited ? 'visited' : 'wishlist'} ${
         isSelected ? 'selected' : ''
-      } ${showLabelAtRest ? '' : 'hover-only'}">${shortLabel}</div>`;
+      } ${showLabelAtRest ? '' : 'hover-only'}" style="border-color:${
+        isSelected ? 'rgba(255,255,255,0.88)' : hexToRgba(badge.markerColor, 0.52)
+      };"><span class="star-marker-creator-dot" style="background:${
+        badge.markerColor
+      };box-shadow:0 0 6px ${hexToRgba(badge.markerColor, 0.9)};"></span><span>${shortLabel}</span>${creatorTag}${privateLock}</div>`;
+
+      const medallionSize = isSelected ? 28 : isVisited ? 22 : 20;
+      const iconPx = isSelected ? 15 : isVisited ? 12 : 11;
+      const emblemSvg = buildMarkerIconSvgString(
+        badge.markerIcon,
+        isVisited ? '#ffffff' : badge.markerColor,
+        iconPx
+      );
 
       const coreHtml = isVisited
         ? `
-          <div style="position:relative;width:${isSelected ? 24 : 18}px;height:${isSelected ? 24 : 18}px;display:flex;align-items:center;justify-content:center;">
-            <span style="position:absolute;inset:-4px;border-radius:9999px;background:rgba(252,211,77,${
-              isSelected ? 0.34 : 0.18
-            });${isSelected ? 'animation:pulseRing 2.2s infinite;' : ''}"></span>
-            <span style="position:relative;width:${isSelected ? 12 : 9}px;height:${
-              isSelected ? 12 : 9
-            }px;border-radius:9999px;background:${
-              isSelected ? '#ffffff' : '#fde047'
-            };border:1.75px solid #fffbeb;box-shadow:0 0 10px rgba(251,191,36,0.9),0 0 3px #ffffff;"></span>
+          <div title="${escapeHtml(m.creator.nickname)} · ${escapeHtml(
+            m.placeName
+          )}（${escapeHtml(badge.iconLabel)}）" style="position:relative;width:${medallionSize}px;height:${medallionSize}px;display:flex;align-items:center;justify-content:center;">
+            <span style="position:absolute;inset:${isSelected ? -6 : -4}px;border-radius:9999px;background:${hexToRgba(
+              badge.markerColor,
+              isSelected ? 0.38 : 0.22
+            )};${isSelected ? 'animation:pulseRing 2.2s infinite;' : ''}"></span>
+            <span style="position:relative;width:${medallionSize}px;height:${medallionSize}px;border-radius:9999px;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 30% 28%, ${
+              badge.markerColor
+            } 0%, ${hexToRgba(badge.markerColor, 0.78)} 68%, rgba(6,12,31,0.96) 100%);border:${
+              isSelected ? '2px solid #ffffff' : '1.5px solid rgba(255,255,255,0.85)'
+            };box-shadow:0 0 ${isSelected ? 16 : 11}px ${hexToRgba(
+              badge.markerColor,
+              0.92
+            )},0 0 4px rgba(255,255,255,0.55);">${emblemSvg}</span>
           </div>`
         : `
-          <div style="position:relative;width:${isSelected ? 22 : 16}px;height:${isSelected ? 22 : 16}px;display:flex;align-items:center;justify-content:center;">
-            <span style="position:absolute;inset:-4px;border-radius:9999px;border:1.5px dashed rgba(96,197,255,0.8);${
-              isSelected ? 'animation:pulseRing 2.2s infinite;' : ''
-            }"></span>
-            <span style="position:relative;width:${isSelected ? 11 : 8}px;height:${
-              isSelected ? 11 : 8
-            }px;border-radius:9999px;background:${
-              isSelected ? '#e0f2fe' : '#38bdf8'
-            };border:1.75px solid #e0f2fe;box-shadow:0 0 10px rgba(56,189,248,0.85);"></span>
+          <div title="${escapeHtml(m.creator.nickname)} · 想去 ${escapeHtml(
+            m.placeName
+          )}（${escapeHtml(badge.iconLabel)}）" style="position:relative;width:${medallionSize}px;height:${medallionSize}px;display:flex;align-items:center;justify-content:center;">
+            <span style="position:absolute;inset:-4px;border-radius:9999px;border:1.5px dashed ${hexToRgba(
+              badge.markerColor,
+              0.85
+            )};${isSelected ? 'animation:pulseRing 2.2s infinite;' : ''}"></span>
+            <span style="position:relative;width:${medallionSize}px;height:${medallionSize}px;border-radius:9999px;display:flex;align-items:center;justify-content:center;background:rgba(6,12,31,0.9);border:1.5px solid ${
+              isSelected ? '#ffffff' : hexToRgba(badge.markerColor, 0.85)
+            };box-shadow:0 0 10px ${hexToRgba(badge.markerColor, 0.7)};">${emblemSvg}</span>
           </div>`;
 
       const icon = L.divIcon({
@@ -1272,11 +1303,11 @@ export function ChinaStarMap({
         </span>
         <span className="flex items-center gap-1.5">
           <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-          已到访（越亮人越多）
+          已到访（每人专属星标）
         </span>
         <span className="flex items-center gap-1.5">
           <Star className="h-3.5 w-3.5 text-sky-400" />
-          想去
+          想去（虚线星环）
         </span>
       </div>
       )}

@@ -15,6 +15,8 @@ import {
   Sparkles,
   Star,
   UserPlus,
+  Users,
+  X,
 } from 'lucide-react';
 import { api, createRealtimeSocket, getToken, setToken } from './api/client';
 import type {
@@ -53,6 +55,8 @@ import { ConstellationOverlay } from './components/ConstellationOverlay';
 import { MeteorShowerOverlay } from './components/MeteorShowerOverlay';
 import { WishlistWheelModal } from './components/WishlistWheelModal';
 import { TimeCapsuleModal } from './components/TimeCapsuleModal';
+import { UserMarkerFilterPopover } from './components/UserMarkerFilterPopover';
+import { resolveUserBadge } from './utils/userBadge';
 
 const EMPTY_STATS: UserStats = {
   litCities: 0,
@@ -113,6 +117,8 @@ export function App() {
   const [showExifBatchModal, setShowExifBatchModal] = useState(false);
   const [showWheelModal, setShowWheelModal] = useState(false);
   const [showExploreDock, setShowExploreDock] = useState(false);
+  const [showUserFilter, setShowUserFilter] = useState(false);
+  const [selectedFilterUserIds, setSelectedFilterUserIds] = useState<number[]>([]);
   const [capsuleModalState, setCapsuleModalState] = useState<{
     open: boolean;
     focusedId?: number | null;
@@ -132,11 +138,108 @@ export function App() {
   const [initialDmPeer, setInitialDmPeer] = useState<User | null>(null);
   const [realtimeTick, setRealtimeTick] = useState(0);
 
+  const activeWorldId = activeWorld?.id ?? null;
+  useEffect(() => {
+    setSelectedFilterUserIds([]);
+    setShowUserFilter(false);
+  }, [activeWorldId]);
+
+  const displayedMarkers = useMemo(() => {
+    if (selectedFilterUserIds.length === 0) return markers;
+    const set = new Set(selectedFilterUserIds);
+    return markers.filter((m) => set.has(m.creatorId));
+  }, [markers, selectedFilterUserIds]);
+
+  const displayedCityGlow = useMemo<CityGlow[]>(() => {
+    if (selectedFilterUserIds.length === 0) return cityGlow;
+    const cityMap = new Map<
+      string,
+      {
+        city: string;
+        province: string;
+        lngSum: number;
+        latSum: number;
+        spotCount: number;
+        userIds: Set<number>;
+        markerIds: number[];
+      }
+    >();
+    for (const m of displayedMarkers) {
+      if (m.status !== 'visited') continue;
+      let entry = cityMap.get(m.city);
+      if (!entry) {
+        entry = {
+          city: m.city,
+          province: m.province,
+          lngSum: 0,
+          latSum: 0,
+          spotCount: 0,
+          userIds: new Set<number>(),
+          markerIds: [],
+        };
+        cityMap.set(m.city, entry);
+      }
+      entry.lngSum += m.lng;
+      entry.latSum += m.lat;
+      entry.spotCount += 1;
+      entry.userIds.add(m.creatorId);
+      entry.markerIds.push(m.id);
+    }
+    return Array.from(cityMap.values()).map((c) => {
+      const peopleCount = c.userIds.size;
+      const brightness = Math.min(5, Math.max(1, Math.round(c.spotCount + (peopleCount - 1) * 1.5)));
+      return {
+        city: c.city,
+        province: c.province,
+        lng: c.lngSum / c.spotCount,
+        lat: c.latSum / c.spotCount,
+        spotCount: c.spotCount,
+        peopleCount,
+        brightness,
+        markerIds: c.markerIds,
+      };
+    });
+  }, [selectedFilterUserIds, cityGlow, displayedMarkers]);
+
+  const selectedFilterUsers = useMemo(() => {
+    if (selectedFilterUserIds.length === 0) return [];
+    const set = new Set(selectedFilterUserIds);
+    const map = new Map<number, Marker['creator']>();
+    for (const m of markers) {
+      if (set.has(m.creatorId) && !map.has(m.creatorId)) {
+        map.set(m.creatorId, m.creator);
+      }
+    }
+    return Array.from(map.values());
+  }, [markers, selectedFilterUserIds]);
+
   // Toast
   const [toast, setToast] = useState<string | null>(null);
   const showToast = useCallback((msg: string) => {
     setToast(msg);
   }, []);
+
+  const handleFocusUserMarkers = useCallback(
+    (targetUserId: number) => {
+      const userMarkers = markers.filter((m) => m.creatorId === targetUserId);
+      if (userMarkers.length === 0) {
+        showToast('该用户在当前世界暂无标记');
+        return;
+      }
+      const first = userMarkers.find((m) => m.status === 'visited') || userMarkers[0];
+      if (outOfChina(first.lng, first.lat) && mapRegion === 'china') {
+        setMapRegion('world');
+      }
+      setFocusTarget({
+        lng: first.lng,
+        lat: first.lat,
+        zoom: userMarkers.length === 1 ? (first.town ? 12 : 9) : 6,
+        ts: Date.now(),
+      });
+      setShowUserFilter(false);
+    },
+    [markers, mapRegion, showToast]
+  );
 
   useEffect(() => {
     if (!toast) return;
@@ -764,13 +867,16 @@ export function App() {
                   )
                 ))}
 
-              {/* Collapsible Star-Map Explore Dock (replaces stacked button wall so the starry map stays open and unobstructed) */}
+              {/* Collapsible Star-Map Explore Dock + User Marker Filter (stays clear of right-side controls on all screen widths) */}
               {activeWorld && !selectedMarker && !isImmersiveMode && (
                 <div className="pointer-events-none fixed left-3 top-[7.8rem] z-20 flex flex-col items-start gap-2 sm:left-5 sm:top-[7.2rem] xl:top-20">
-                  <div className="pointer-events-auto flex items-center gap-1.5">
+                  <div className="pointer-events-auto flex flex-col items-start gap-1.5 sm:flex-row sm:flex-wrap sm:items-center">
                     <button
                       type="button"
-                      onClick={() => setShowExploreDock((v) => !v)}
+                      onClick={() => {
+                        setShowUserFilter(false);
+                        setShowExploreDock((v) => !v);
+                      }}
                       aria-expanded={showExploreDock}
                       aria-label="展开或收起星图玩法菜单"
                       className={`glass-pill celestial-transition flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold ${
@@ -788,11 +894,69 @@ export function App() {
                       />
                     </button>
 
+                    {/* Home User Marker Filter Button */}
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowExploreDock(false);
+                          setShowUserFilter((v) => !v);
+                        }}
+                        aria-expanded={showUserFilter}
+                        aria-label="按用户搜索筛选地图标记"
+                        className={`glass-pill celestial-transition flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold ${
+                          showUserFilter || selectedFilterUserIds.length > 0
+                            ? 'border-sky-300/60 bg-sky-500/25 text-white shadow-star'
+                            : 'text-slate-100 hover:border-sky-300/45 hover:text-white'
+                        }`}
+                      >
+                        <Users className="h-3.5 w-3.5 text-sky-300" />
+                        {selectedFilterUsers.length > 0 ? (
+                          <span className="flex items-center gap-1.5">
+                            <span className="flex -space-x-1">
+                              {selectedFilterUsers.slice(0, 3).map((u) => {
+                                const b = resolveUserBadge(u);
+                                return (
+                                  <span
+                                    key={u.id}
+                                    className="h-2.5 w-2.5 rounded-full ring-1 ring-cosmos-950"
+                                    style={{ backgroundColor: b.markerColor }}
+                                  />
+                                );
+                              })}
+                            </span>
+                            <span className="max-w-[78px] truncate">
+                              {selectedFilterUsers.length === 1
+                                ? selectedFilterUsers[0].nickname
+                                : `已选 ${selectedFilterUsers.length} 人`}
+                            </span>
+                            <span className="rounded-full bg-white/15 px-1.5 text-[10px]">
+                              {displayedMarkers.length}
+                            </span>
+                          </span>
+                        ) : (
+                          <span>筛用户</span>
+                        )}
+                      </button>
+                      {selectedFilterUserIds.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedFilterUserIds([])}
+                          title="清除用户筛选，显示全部标记"
+                          aria-label="清除用户筛选"
+                          className="glass-pill celestial-transition flex h-8 w-8 items-center justify-center rounded-full text-slate-300 hover:border-sky-300/50 hover:text-white"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+
                     {showOverlapButton && (
                       <button
                         type="button"
                         onClick={() => {
                           setShowExploreDock(false);
+                          setShowUserFilter(false);
                           setShowOverlapModal(true);
                         }}
                         className="glass-pill celestial-transition flex items-center gap-1.5 rounded-full border-amber-300/40 px-3 py-2 text-xs font-semibold text-amber-100 hover:border-amber-300/70"
@@ -802,6 +966,18 @@ export function App() {
                       </button>
                     )}
                   </div>
+
+                  {showUserFilter && (
+                    <UserMarkerFilterPopover
+                      markers={markers}
+                      currentUser={user}
+                      selectedUserIds={selectedFilterUserIds}
+                      onChangeSelectedUserIds={setSelectedFilterUserIds}
+                      onFocusUserMarkers={handleFocusUserMarkers}
+                      onVisitUserWorld={user ? handleVisitUserMainWorld : undefined}
+                      onClose={() => setShowUserFilter(false)}
+                    />
+                  )}
 
                   {showExploreDock && (
                     <div className="glass-panel pointer-events-auto w-60 overflow-hidden rounded-2xl divide-y divide-white/[0.06] sm:w-64">
@@ -974,8 +1150,8 @@ export function App() {
               <ChinaStarMap
                 mapRegion={mapRegion}
                 onRequestRegionChange={setMapRegion}
-                markers={markers}
-                cityGlow={cityGlow}
+                markers={displayedMarkers}
+                cityGlow={displayedCityGlow}
                 capsules={capsules}
                 selectedMarkerId={selectedMarker?.id || null}
                 canEdit={canEditActive && !isImmersiveMode}
@@ -1156,6 +1332,9 @@ export function App() {
                   onUserUpdated={(u) => {
                     setUser(u);
                     loadWorlds();
+                    if (activeWorld) {
+                      loadActiveWorldMarkers(activeWorld.id);
+                    }
                   }}
                   onLogout={handleLogout}
                   onToast={showToast}
@@ -1181,6 +1360,7 @@ export function App() {
             <AddMarkerModal
               worldId={activeWorld.id}
               worldName={activeWorld.name}
+              currentUser={user}
               location={pendingLocation}
               onClose={() => setPendingLocation(null)}
               onCreated={(created) => {

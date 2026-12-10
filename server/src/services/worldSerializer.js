@@ -1,4 +1,11 @@
-import { canAccessWorld, db, getCustomWorldAllowedUserIds } from '../db.js';
+import {
+  canAccessWorld,
+  canViewMarker,
+  db,
+  getCustomWorldAllowedUserIds,
+  getMarkerVisibilityUserIds,
+  resolveUserMarkerStyle,
+} from '../db.js';
 import { sanitizeUser } from '../auth.js';
 
 export function enrichWorld(world, viewerId = null) {
@@ -19,15 +26,26 @@ export function enrichWorld(world, viewerId = null) {
       role: m.role,
     }));
 
-  const counts = db
-    .prepare(
-      `SELECT
-        COUNT(CASE WHEN status = 'visited' THEN 1 END) AS visitedCount,
-        COUNT(CASE WHEN status = 'wishlist' THEN 1 END) AS wishlistCount,
-        COUNT(DISTINCT CASE WHEN status = 'visited' THEN city END) AS litCities
-       FROM markers WHERE world_id = ?`
-    )
-    .get(world.id);
+  const rawMarkers = db
+    .prepare(`SELECT id, creator_id, status, city, visibility FROM markers WHERE world_id = ?`)
+    .all(world.id);
+  const visibleMarkers = rawMarkers.filter((m) => canViewMarker(m, viewerId));
+  let visitedCount = 0;
+  let wishlistCount = 0;
+  const litCitySet = new Set();
+  for (const m of visibleMarkers) {
+    if (m.status === 'visited') {
+      visitedCount += 1;
+      if (m.city) litCitySet.add(m.city);
+    } else if (m.status === 'wishlist') {
+      wishlistCount += 1;
+    }
+  }
+  const counts = {
+    visitedCount,
+    wishlistCount,
+    litCities: litCitySet.size,
+  };
 
   const access = viewerId ? canAccessWorld(world, viewerId) : { allowed: false, canEdit: false };
   const isCustom = world.type === 'custom';
@@ -127,13 +145,17 @@ export function getWorldMarkersWithGlow(worldId, viewerId = null) {
               u.uid AS creator_uid,
               u.nickname AS creator_nickname,
               u.avatar_color AS creator_avatar_color,
+              u.avatar_url AS creator_avatar_url,
+              u.marker_icon AS creator_marker_icon,
+              u.marker_color AS creator_marker_color,
               (SELECT COUNT(*) FROM memories mem WHERE mem.marker_id = m.id AND mem.parent_id IS NULL) AS memory_count
        FROM markers m
        JOIN users u ON u.id = m.creator_id
        WHERE m.world_id = ?
        ORDER BY m.created_at DESC`
     )
-    .all(worldId);
+    .all(worldId)
+    .filter((r) => canViewMarker(r, viewerId));
 
   // Pull first public uploaded photo & highlight memory quote per marker (for posters & star-trail replay)
   const coverMap = new Map();
@@ -169,6 +191,16 @@ export function getWorldMarkersWithGlow(worldId, viewerId = null) {
   const markers = rows.map((r) => {
     const reactions = buildMarkerReactions(r.id, viewerId);
     const quote = quoteMap.get(r.id);
+    const style = resolveUserMarkerStyle({
+      id: r.creator_id,
+      uid: r.creator_uid,
+      marker_icon: r.creator_marker_icon,
+      marker_color: r.creator_marker_color,
+    });
+    const vis = r.visibility || 'public';
+    const isCreator = viewerId !== null && Number(r.creator_id) === Number(viewerId);
+    const visMode = vis === 'selected_friends' ? 'allow' : vis === 'exclude_friends' ? 'exclude' : null;
+    const visUserIds = isCreator && visMode ? getMarkerVisibilityUserIds(r.id, visMode) : [];
     return {
       id: r.id,
       worldId: r.world_id,
@@ -178,6 +210,9 @@ export function getWorldMarkersWithGlow(worldId, viewerId = null) {
         uid: r.creator_uid,
         nickname: r.creator_nickname,
         avatarColor: r.creator_avatar_color,
+        avatarUrl: r.creator_avatar_url || '',
+        markerIcon: style.markerIcon,
+        markerColor: style.markerColor,
       },
       province: r.province,
       city: r.city,
@@ -186,6 +221,9 @@ export function getWorldMarkersWithGlow(worldId, viewerId = null) {
       lng: r.lng,
       lat: r.lat,
       status: r.status,
+      visibility: vis,
+      ...(isCreator ? { visibilityUserIds: visUserIds } : {}),
+      visibilityTargetCount: visMode ? getMarkerVisibilityUserIds(r.id, visMode).length : 0,
       visitedAt: r.visited_at || '',
       note: r.note || '',
       memoryCount: Number(r.memory_count || 0),

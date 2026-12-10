@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Check,
   ChevronDown,
   ChevronUp,
+  EyeOff,
   Globe,
   Hand,
   Heart,
@@ -10,19 +12,25 @@ import {
   MessageCircle,
   Send,
   Share2,
+  Shield,
   Sparkles,
   Star,
   Trash2,
+  UserCheck,
   Users,
   X,
 } from 'lucide-react';
 import { api } from '../api/client';
 import { compressImageFile } from '../utils/exifParser';
 import { STICKER_PRESETS, TIMING_TAGS } from '../data/viralTemplates';
+import { MARKER_VISIBILITY_META, resolveUserBadge } from '../utils/userBadge';
+import { MarkerPrivacySelector } from './MarkerPrivacySelector';
+import { UserStarBadge } from './UserStarBadge';
 import type {
   CityGlow,
   Marker,
   MarkerReactions,
+  MarkerVisibility,
   MemoryItem,
   PrivacyLevel,
   User,
@@ -70,6 +78,14 @@ export function MarkerDetailSheet({
   const [reactingKey, setReactingKey] = useState<string | null>(null);
   const [showTimingPicker, setShowTimingPicker] = useState(false);
   const [beenHereNudge, setBeenHereNudge] = useState(false);
+  const [showPrivacyEditor, setShowPrivacyEditor] = useState(false);
+  const [editMarkerVis, setEditMarkerVis] = useState<MarkerVisibility>(
+    marker.visibility || 'public'
+  );
+  const [editMarkerVisIds, setEditMarkerVisIds] = useState<number[]>(
+    marker.visibilityUserIds || []
+  );
+  const [savingMarkerVis, setSavingMarkerVis] = useState(false);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
 
   const reactions: MarkerReactions = marker.reactions || {
@@ -120,6 +136,9 @@ export function MarkerDetailSheet({
     setReplyTarget(null);
     setShowTimingPicker(false);
     setBeenHereNudge(false);
+    setShowPrivacyEditor(false);
+    setEditMarkerVis(marker.visibility || 'public');
+    setEditMarkerVisIds(marker.visibilityUserIds || []);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [marker.id, shareCode, currentUser?.id]);
 
@@ -270,6 +289,34 @@ export function MarkerDetailSheet({
     }
   };
 
+  const handleSaveMarkerPrivacy = async () => {
+    if (editMarkerVis === 'selected_friends' && editMarkerVisIds.length === 0) {
+      onToast('请至少选择 1 位可看到此标记的好友');
+      return;
+    }
+    if (editMarkerVis === 'exclude_friends' && editMarkerVisIds.length === 0) {
+      onToast('请至少选择 1 位屏蔽的好友');
+      return;
+    }
+    setSavingMarkerVis(true);
+    try {
+      await api.updateMarker(marker.id, {
+        visibility: editMarkerVis,
+        visibilityUserIds:
+          editMarkerVis === 'selected_friends' || editMarkerVis === 'exclude_friends'
+            ? editMarkerVisIds
+            : [],
+      });
+      onToast(`标记权限已更新为「${MARKER_VISIBILITY_META[editMarkerVis].label}」✨`);
+      setShowPrivacyEditor(false);
+      onMarkerUpdated();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '更新隐私权限失败');
+    } finally {
+      setSavingMarkerVis(false);
+    }
+  };
+
   const handleDeleteMarker = async () => {
     try {
       await api.deleteMarker(marker.id);
@@ -336,13 +383,55 @@ export function MarkerDetailSheet({
                     </>
                   )}
                 </span>
+                {marker.visibility && marker.visibility !== 'public' && (
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                      marker.visibility === 'exclude_friends'
+                        ? 'bg-rose-500/20 text-rose-200 ring-1 ring-rose-400/35'
+                        : marker.visibility === 'selected_friends'
+                          ? 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/35'
+                          : marker.visibility === 'private'
+                            ? 'bg-violet-500/20 text-violet-200 ring-1 ring-violet-400/35'
+                            : 'bg-indigo-500/20 text-indigo-200 ring-1 ring-indigo-400/35'
+                    }`}
+                  >
+                    {marker.visibility === 'exclude_friends' ? (
+                      <EyeOff className="h-2.5 w-2.5" />
+                    ) : marker.visibility === 'selected_friends' ? (
+                      <UserCheck className="h-2.5 w-2.5" />
+                    ) : marker.visibility === 'private' ? (
+                      <Lock className="h-2.5 w-2.5" />
+                    ) : (
+                      <Users className="h-2.5 w-2.5" />
+                    )}
+                    {MARKER_VISIBILITY_META[marker.visibility].label}
+                    {(marker.visibility === 'selected_friends' ||
+                      marker.visibility === 'exclude_friends') &&
+                    marker.visibilityTargetCount
+                      ? ` (${marker.visibilityTargetCount})`
+                      : ''}
+                  </span>
+                )}
               </div>
-              <div className="mt-1 flex items-center gap-2 text-[11px] text-slate-400">
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
                 <span>
                   {marker.province} · {marker.city}
                 </span>
                 <span>·</span>
-                <span>由 {marker.creator.nickname} 标记</span>
+                <span className="inline-flex items-center gap-1 text-slate-200">
+                  <UserStarBadge
+                    user={marker.creator}
+                    variant={marker.status}
+                    size="xs"
+                  />
+                  <span>{marker.creator.nickname}</span>
+                  <span
+                    className="text-[10px]"
+                    style={{ color: resolveUserBadge(marker.creator).markerColor }}
+                  >
+                    ({resolveUserBadge(marker.creator).iconLabel})
+                  </span>
+                </span>
                 {marker.visitedAt && <span>· {marker.visitedAt}</span>}
               </div>
               {marker.note && (
@@ -424,6 +513,25 @@ export function MarkerDetailSheet({
               {marker.status === 'wishlist' ? '发约伴海报' : '晒明信片'}
             </button>
 
+            {currentUser && currentUser.id === marker.creatorId && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditMarkerVis(marker.visibility || 'public');
+                  setEditMarkerVisIds(marker.visibilityUserIds || []);
+                  setShowPrivacyEditor((v) => !v);
+                }}
+                className={`flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-medium transition ${
+                  showPrivacyEditor
+                    ? 'bg-sky-500/30 text-white ring-1 ring-sky-300/55'
+                    : 'bg-white/10 text-slate-200 ring-1 ring-white/15 hover:bg-sky-500/20'
+                }`}
+              >
+                <Shield className="h-3.5 w-3.5 text-sky-300" />
+                权限
+              </button>
+            )}
+
             {canEdit && currentUser && (
               <button
                 onClick={handleDeleteMarker}
@@ -434,6 +542,42 @@ export function MarkerDetailSheet({
               </button>
             )}
           </div>
+
+          {/* Creator-only Inline Marker Privacy Editor */}
+          {showPrivacyEditor && currentUser && currentUser.id === marker.creatorId && (
+            <div className="mt-3 rounded-2xl border border-sky-400/25 bg-cosmos-950/75 p-3">
+              <MarkerPrivacySelector
+                compact
+                visibility={editMarkerVis}
+                selectedFriendIds={editMarkerVisIds}
+                onChangeVisibility={(nextVis) => {
+                  setEditMarkerVis(nextVis);
+                  if (nextVis !== 'selected_friends' && nextVis !== 'exclude_friends') {
+                    setEditMarkerVisIds([]);
+                  }
+                }}
+                onChangeSelectedFriendIds={setEditMarkerVisIds}
+              />
+              <div className="mt-3 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowPrivacyEditor(false)}
+                  className="rounded-xl bg-white/10 px-3 py-1.5 text-xs text-slate-300 hover:bg-white/15"
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  disabled={savingMarkerVis}
+                  onClick={handleSaveMarkerPrivacy}
+                  className="inline-flex items-center gap-1 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-500 px-3.5 py-1.5 text-xs font-semibold text-white hover:brightness-110 disabled:opacity-50"
+                >
+                  <Check className="h-3.5 w-3.5" />
+                  {savingMarkerVis ? '保存中...' : '保存权限'}
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Wish Timing Picker & Raised-Hand Buddies */}
           {marker.status === 'wishlist' && (showTimingPicker || reactions.joinWishByMe || reactions.joinWishCount > 0) && (

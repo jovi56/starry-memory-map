@@ -8,8 +8,10 @@ import type {
   LocationCandidate,
   MainWorldPrivacy,
   Marker,
+  MarkerIconKey,
   MarkerReactions,
   MarkerStatus,
+  MarkerVisibility,
   MemoryItem,
   NotificationItem,
   PrivacyBlockFriendItem,
@@ -94,6 +96,8 @@ export const api = {
       avatarColor: string;
       avatarUrl: string;
       coverUrl: string;
+      markerIcon: MarkerIconKey;
+      markerColor: string;
     }>
   ) =>
     request<{ user: User }>('/api/auth/profile', {
@@ -202,14 +206,33 @@ export const api = {
       status: MarkerStatus;
       visitedAt?: string;
       note?: string;
+      visibility?: MarkerVisibility;
+      visibilityUserIds?: number[];
     }
   ) =>
     request<{ marker: Marker }>(`/api/markers/world/${worldId}`, {
       method: 'POST',
       body: JSON.stringify(body),
     }),
-  updateMarker: (markerId: number, body: Partial<{ status: MarkerStatus; note: string; visitedAt: string }>) =>
-    request<{ ok: boolean }>(`/api/markers/${markerId}`, {
+  updateMarker: (
+    markerId: number,
+    body: Partial<{
+      status: MarkerStatus;
+      note: string;
+      visitedAt: string;
+      visibility: MarkerVisibility;
+      visibilityUserIds: number[];
+    }>
+  ) =>
+    request<{
+      ok: boolean;
+      status?: MarkerStatus;
+      note?: string;
+      visitedAt?: string;
+      visibility?: MarkerVisibility;
+      visibilityUserIds?: number[];
+      visibilityTargetCount?: number;
+    }>(`/api/markers/${markerId}`, {
       method: 'PATCH',
       body: JSON.stringify(body),
     }),

@@ -8,7 +8,9 @@ import {
   db,
   generateNextUid,
   getBlockedMainWorldUserIds,
+  getDefaultUserMarkerStyle,
   getMutualFriendCount,
+  MARKER_ICON_KEYS,
 } from '../db.js';
 import { authMiddleware, sanitizeUser, signToken } from '../auth.js';
 import { isCloudPersistenceEnabled, saveUploadToCloud } from '../cloudPersistence.js';
@@ -62,13 +64,23 @@ router.post('/register', (req, res) => {
   const cleanNick = String(nickname || '').trim().slice(0, 24) || `星旅人${uid}`;
   const passwordHash = bcrypt.hashSync(cleanPass, 10);
   const avatarColor = AVATAR_GRADIENTS[Math.floor(Math.random() * AVATAR_GRADIENTS.length)];
+  const defaultMarkerStyle = getDefaultUserMarkerStyle(uid);
 
   const result = db
     .prepare(
-      `INSERT INTO users (uid, username, nickname, password_hash, avatar_color, bio, main_world_privacy)
-       VALUES (?, ?, ?, ?, ?, ?, 'friends')`
+      `INSERT INTO users (uid, username, nickname, password_hash, avatar_color, marker_icon, marker_color, bio, main_world_privacy)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'friends')`
     )
-    .run(uid, numericAccount, cleanNick, passwordHash, avatarColor, '在星空地图上点亮属于自己的每一座城 ✨');
+    .run(
+      uid,
+      numericAccount,
+      cleanNick,
+      passwordHash,
+      avatarColor,
+      defaultMarkerStyle.markerIcon,
+      defaultMarkerStyle.markerColor,
+      '在星空地图上点亮属于自己的每一座城 ✨'
+    );
 
   const userId = Number(result.lastInsertRowid);
 
@@ -128,13 +140,23 @@ router.post('/quick-join', (req, res) => {
     avatarColor && String(avatarColor).startsWith('linear-gradient')
       ? String(avatarColor).slice(0, 80)
       : AVATAR_GRADIENTS[Math.floor(Math.random() * AVATAR_GRADIENTS.length)];
+  const defaultMarkerStyle = getDefaultUserMarkerStyle(uid);
 
   const result = db
     .prepare(
-      `INSERT INTO users (uid, username, nickname, password_hash, avatar_color, bio, main_world_privacy, is_guest_quick)
-       VALUES (?, ?, ?, ?, ?, ?, 'public', 1)`
+      `INSERT INTO users (uid, username, nickname, password_hash, avatar_color, marker_icon, marker_color, bio, main_world_privacy, is_guest_quick)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'public', 1)`
     )
-    .run(uid, username, cleanNick, passwordHash, resolvedColor, '循着朋友的星光而来，一起点亮世界星图 ✨');
+    .run(
+      uid,
+      username,
+      cleanNick,
+      passwordHash,
+      resolvedColor,
+      defaultMarkerStyle.markerIcon,
+      defaultMarkerStyle.markerColor,
+      '循着朋友的星光而来，一起点亮世界星图 ✨'
+    );
 
   const userId = Number(result.lastInsertRowid);
 
@@ -212,9 +234,10 @@ router.get('/me', authMiddleware, (req, res) => {
   });
 });
 
-// Update profile & Main World privacy
+// Update profile & Main World privacy & personal star marker badge
 router.patch('/profile', authMiddleware, (req, res) => {
-  const { nickname, bio, mainWorldPrivacy, avatarColor, avatarUrl, coverUrl } = req.body || {};
+  const { nickname, bio, mainWorldPrivacy, avatarColor, avatarUrl, coverUrl, markerIcon, markerColor } =
+    req.body || {};
   const allowedPrivacy = ['public', 'friends', 'mutual_friends', 'private'];
 
   const nextNick = nickname !== undefined ? String(nickname).trim().slice(0, 24) : req.user.nickname;
@@ -223,6 +246,14 @@ router.patch('/profile', authMiddleware, (req, res) => {
     ? mainWorldPrivacy
     : req.user.main_world_privacy;
   const nextColor = avatarColor ? String(avatarColor).slice(0, 100) : req.user.avatar_color;
+  const nextMarkerIcon =
+    markerIcon !== undefined && MARKER_ICON_KEYS.includes(String(markerIcon))
+      ? String(markerIcon)
+      : req.user.marker_icon || '';
+  const nextMarkerColor =
+    markerColor !== undefined && /^#[0-9a-fA-F]{6}$/.test(String(markerColor))
+      ? String(markerColor)
+      : req.user.marker_color || '';
 
   let nextAvatarUrl = req.user.avatar_url || '';
   if (avatarUrl !== undefined) {
@@ -241,7 +272,7 @@ router.patch('/profile', authMiddleware, (req, res) => {
   }
 
   db.prepare(
-    `UPDATE users SET nickname = ?, bio = ?, main_world_privacy = ?, avatar_color = ?, avatar_url = ?, cover_url = ? WHERE id = ?`
+    `UPDATE users SET nickname = ?, bio = ?, main_world_privacy = ?, avatar_color = ?, avatar_url = ?, cover_url = ?, marker_icon = ?, marker_color = ? WHERE id = ?`
   ).run(
     nextNick || req.user.nickname,
     nextBio,
@@ -249,6 +280,8 @@ router.patch('/profile', authMiddleware, (req, res) => {
     nextColor,
     nextAvatarUrl,
     nextCoverUrl,
+    nextMarkerIcon,
+    nextMarkerColor,
     req.user.id
   );
 

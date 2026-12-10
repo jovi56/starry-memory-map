@@ -204,6 +204,14 @@ export function initDb() {
       PRIMARY KEY (world_id, user_id)
     );
 
+    CREATE TABLE IF NOT EXISTS marker_visibility_users (
+      marker_id INTEGER NOT NULL REFERENCES markers(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      mode TEXT NOT NULL CHECK(mode IN ('allow', 'exclude')),
+      created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+      PRIMARY KEY (marker_id, user_id, mode)
+    );
+
     CREATE INDEX IF NOT EXISTS idx_markers_world ON markers(world_id);
     CREATE INDEX IF NOT EXISTS idx_memories_marker ON memories(marker_id);
     CREATE INDEX IF NOT EXISTS idx_world_msg_world ON world_messages(world_id);
@@ -215,6 +223,7 @@ export function initDb() {
     CREATE INDEX IF NOT EXISTS idx_wishlist_votes_world ON wishlist_votes(world_id);
     CREATE INDEX IF NOT EXISTS idx_main_world_blocks_owner ON main_world_blocks(owner_id);
     CREATE INDEX IF NOT EXISTS idx_world_allowed_users_world ON world_allowed_users(world_id);
+    CREATE INDEX IF NOT EXISTS idx_marker_vis_users_marker ON marker_visibility_users(marker_id);
   `);
 
   // Safe additive column migrations for existing SQLite databases
@@ -243,6 +252,85 @@ export function initDb() {
   } catch {
     // column already exists
   }
+  try {
+    db.exec(`ALTER TABLE users ADD COLUMN marker_icon TEXT NOT NULL DEFAULT '';`);
+  } catch {
+    // column already exists
+  }
+  try {
+    db.exec(`ALTER TABLE users ADD COLUMN marker_color TEXT NOT NULL DEFAULT '';`);
+  } catch {
+    // column already exists
+  }
+  try {
+    db.exec(`ALTER TABLE markers ADD COLUMN visibility TEXT NOT NULL DEFAULT 'public';`);
+  } catch {
+    // column already exists
+  }
+}
+
+export const MARKER_ICON_KEYS = [
+  'star4',
+  'moon',
+  'compass',
+  'diamond',
+  'spark',
+  'orbit',
+  'crystal',
+  'crown',
+  'star5',
+  'flame',
+  'heart',
+  'feather',
+];
+
+export const MARKER_COLOR_HEXES = [
+  '#fbbf24',
+  '#f472b6',
+  '#34d399',
+  '#38bdf8',
+  '#a78bfa',
+  '#fb923c',
+  '#22d3ee',
+  '#fb7185',
+  '#e879f9',
+  '#4ade80',
+  '#818cf8',
+  '#facc15',
+];
+
+export function getDefaultUserMarkerStyle(uidOrId) {
+  const raw = String(uidOrId ?? '100001');
+  let n = 0;
+  if (/^\d+$/.test(raw)) {
+    const num = Number(raw);
+    n = num >= 100001 ? num - 100001 : num;
+  } else {
+    for (let i = 0; i < raw.length; i++) {
+      n = (n * 31 + raw.charCodeAt(i)) >>> 0;
+    }
+  }
+  const iconIdx = ((n % MARKER_ICON_KEYS.length) + MARKER_ICON_KEYS.length) % MARKER_ICON_KEYS.length;
+  const cycle = Math.floor(n / MARKER_ICON_KEYS.length);
+  const colorIdx =
+    (((n + cycle * 5) % MARKER_COLOR_HEXES.length) + MARKER_COLOR_HEXES.length) %
+    MARKER_COLOR_HEXES.length;
+  return {
+    markerIcon: MARKER_ICON_KEYS[iconIdx],
+    markerColor: MARKER_COLOR_HEXES[colorIdx],
+  };
+}
+
+export function resolveUserMarkerStyle(userRow) {
+  const fallback = getDefaultUserMarkerStyle(userRow?.uid || userRow?.id || '100001');
+  const icon = MARKER_ICON_KEYS.includes(userRow?.marker_icon)
+    ? userRow.marker_icon
+    : fallback.markerIcon;
+  const color =
+    typeof userRow?.marker_color === 'string' && /^#[0-9a-fA-F]{6}$/.test(userRow.marker_color)
+      ? userRow.marker_color
+      : fallback.markerColor;
+  return { markerIcon: icon, markerColor: color };
 }
 
 export function generateNextUid() {
@@ -365,6 +453,78 @@ export function isUserAllowedInCustomWorld(worldId, userId) {
     .prepare('SELECT 1 FROM world_allowed_users WHERE world_id = ? AND user_id = ?')
     .get(worldId, userId);
   return Boolean(row);
+}
+
+export const MARKER_VISIBILITY_VALUES = [
+  'public',
+  'friends',
+  'selected_friends',
+  'exclude_friends',
+  'private',
+];
+
+export function getMarkerVisibilityUserIds(markerId, mode) {
+  if (!markerId || (mode !== 'allow' && mode !== 'exclude')) return [];
+  return db
+    .prepare(
+      'SELECT user_id FROM marker_visibility_users WHERE marker_id = ? AND mode = ? ORDER BY created_at ASC'
+    )
+    .all(markerId, mode)
+    .map((r) => Number(r.user_id));
+}
+
+export function setMarkerVisibilityUsers(markerId, mode, userIds, creatorId) {
+  db.prepare('DELETE FROM marker_visibility_users WHERE marker_id = ?').run(markerId);
+  if (mode !== 'allow' && mode !== 'exclude') return [];
+  const cleanIds = [
+    ...new Set(
+      (Array.isArray(userIds) ? userIds : [])
+        .map(Number)
+        .filter((id) => Number.isInteger(id) && id > 0 && id !== Number(creatorId))
+    ),
+  ];
+  const existsStmt = db.prepare('SELECT id FROM users WHERE id = ?');
+  const insertStmt = db.prepare(
+    'INSERT OR IGNORE INTO marker_visibility_users (marker_id, user_id, mode) VALUES (?, ?, ?)'
+  );
+  const saved = [];
+  for (const uid of cleanIds) {
+    if (existsStmt.get(uid)) {
+      insertStmt.run(markerId, uid, mode);
+      saved.push(uid);
+    }
+  }
+  return saved;
+}
+
+export function isUserInMarkerVisibilityList(markerId, userId, mode) {
+  if (!markerId || !userId) return false;
+  const row = db
+    .prepare('SELECT 1 FROM marker_visibility_users WHERE marker_id = ? AND user_id = ? AND mode = ?')
+    .get(markerId, userId, mode);
+  return Boolean(row);
+}
+
+export function canViewMarker(marker, viewerId) {
+  if (!marker) return false;
+  if (viewerId && Number(marker.creator_id) === Number(viewerId)) {
+    return true;
+  }
+  const vis = marker.visibility || 'public';
+  if (vis === 'public') return true;
+  if (vis === 'private') return false;
+  if (vis === 'exclude_friends') {
+    if (!viewerId) return true;
+    return !isUserInMarkerVisibilityList(marker.id, viewerId, 'exclude');
+  }
+  if (!viewerId) return false;
+  if (vis === 'friends') {
+    return areFriends(marker.creator_id, viewerId);
+  }
+  if (vis === 'selected_friends') {
+    return isUserInMarkerVisibilityList(marker.id, viewerId, 'allow');
+  }
+  return true;
 }
 
 export function canJoinCustomWorld(world, viewerId) {

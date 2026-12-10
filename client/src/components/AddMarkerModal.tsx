@@ -1,7 +1,11 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { MapPin, Sparkles, Star, X } from 'lucide-react';
 import { api } from '../api/client';
-import type { Marker, MarkerStatus } from '../types';
+import type { Marker, MarkerStatus, MarkerVisibility, User } from '../types';
+import { MARKER_VISIBILITY_META, resolveUserBadge } from '../utils/userBadge';
+import { MarkerPrivacySelector } from './MarkerPrivacySelector';
+import { UserStarBadge } from './UserStarBadge';
 
 export interface PendingLocation {
   province: string;
@@ -18,6 +22,7 @@ export interface PendingLocation {
 interface AddMarkerModalProps {
   worldId: number;
   worldName: string;
+  currentUser: User;
   location: PendingLocation;
   onClose: () => void;
   onCreated: (marker: Marker) => void;
@@ -27,6 +32,7 @@ interface AddMarkerModalProps {
 export function AddMarkerModal({
   worldId,
   worldName,
+  currentUser,
   location,
   onClose,
   onCreated,
@@ -38,14 +44,25 @@ export function AddMarkerModal({
   const [lat, setLat] = useState(location.lat);
   const [visitedAt, setVisitedAt] = useState(new Date().toISOString().slice(0, 10));
   const [note, setNote] = useState('');
+  const [visibility, setVisibility] = useState<MarkerVisibility>('public');
+  const [visibilityUserIds, setVisibilityUserIds] = useState<number[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
+  const badge = resolveUserBadge(currentUser);
   const effectivePlaceName = town.trim()
     ? `${location.city}·${town.trim()}`
     : `${location.city}·${location.landmark || '市级地标'}`;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (visibility === 'selected_friends' && visibilityUserIds.length === 0) {
+      onToast('请至少选择 1 位可看到此星标的好友');
+      return;
+    }
+    if (visibility === 'exclude_friends' && visibilityUserIds.length === 0) {
+      onToast('请至少选择 1 位需要屏蔽的好友');
+      return;
+    }
     setSubmitting(true);
     try {
       const { marker } = await api.createMarker(worldId, {
@@ -58,11 +75,18 @@ export function AddMarkerModal({
         status,
         visitedAt: status === 'visited' ? visitedAt : '',
         note: note.trim(),
+        visibility,
+        visibilityUserIds:
+          visibility === 'selected_friends' || visibility === 'exclude_friends'
+            ? visibilityUserIds
+            : [],
       });
+      const visSuffix =
+        visibility === 'public' ? '' : `（${MARKER_VISIBILITY_META[visibility].label}）`;
       onToast(
         status === 'visited'
-          ? `已在「${worldName}」点亮 ${effectivePlaceName} ✨`
-          : `已将 ${effectivePlaceName} 加入「想去」星标`
+          ? `已用专属「${badge.iconLabel}」在「${worldName}」点亮 ${effectivePlaceName}${visSuffix} ✨`
+          : `已将 ${effectivePlaceName} 加入「想去」星标${visSuffix}`
       );
       onCreated(marker);
     } catch (err) {
@@ -72,34 +96,61 @@ export function AddMarkerModal({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/65 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-      <div className="glass-panel w-full max-w-md rounded-t-3xl p-5 sm:rounded-3xl">
-        <div className="mb-4 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <MapPin className="h-5 w-5 text-amber-300" />
-            <div>
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[75] flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="glass-panel flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl"
+      >
+        <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-4">
+          <div className="flex items-center gap-2.5">
+            <MapPin className="h-5 w-5 shrink-0 text-amber-300" />
+            <div className="min-w-0">
               <h3 className="text-base font-semibold text-white">添加地图标记</h3>
-              <p className="text-[11px] text-slate-400">
+              <p className="truncate text-[11px] text-slate-400">
                 当前世界：{worldName} · {location.province} {location.city}
                 {location.district ? ` ${location.district}` : ''}
               </p>
               {location.address && (
-                <p className="mt-0.5 max-w-[280px] truncate text-[10px] text-sky-300/85">
+                <p className="mt-0.5 max-w-[270px] truncate text-[10px] text-sky-300/85">
                   解析地址：{location.address}
                 </p>
               )}
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="rounded-full p-1 text-slate-400 hover:bg-white/10 hover:text-white"
+            aria-label="关闭添加标记弹窗"
+            className="rounded-full p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+          {/* Personal Unique Starlight Signature Preview */}
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-cosmos-950/65 px-3.5 py-2.5">
+            <div className="flex items-center gap-2.5">
+              <UserStarBadge user={currentUser} variant={status} size="md" />
+              <div>
+                <div className="text-xs font-semibold text-white">
+                  {currentUser.nickname} 的专属点亮标识
+                </div>
+                <div className="text-[10px] text-slate-400">
+                  <span style={{ color: badge.markerColor }}>{badge.iconLabel}</span> · 每个人在此世界都有独一无二的星标
+                </div>
+              </div>
+            </div>
+            <span
+              className="h-3 w-3 shrink-0 rounded-full ring-2 ring-white/40"
+              style={{ backgroundColor: badge.markerColor }}
+            />
+          </div>
+
           {/* Status Toggle */}
           <div className="grid grid-cols-2 gap-2">
             <button
@@ -194,6 +245,19 @@ export function AddMarkerModal({
             />
           </div>
 
+          {/* Marker Privacy Selector BEFORE lighting up */}
+          <MarkerPrivacySelector
+            visibility={visibility}
+            selectedFriendIds={visibilityUserIds}
+            onChangeVisibility={(nextVis) => {
+              setVisibility(nextVis);
+              if (nextVis !== 'selected_friends' && nextVis !== 'exclude_friends') {
+                setVisibilityUserIds([]);
+              }
+            }}
+            onChangeSelectedFriendIds={setVisibilityUserIds}
+          />
+
           <button
             type="submit"
             disabled={submitting}
@@ -211,6 +275,7 @@ export function AddMarkerModal({
           </button>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
