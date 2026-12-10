@@ -92,7 +92,7 @@ export function BottomSearchBar({
   };
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-[74px] z-30 flex flex-col items-center px-3">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[4.9rem] z-30 flex flex-col items-center px-3">
       {/* Expanded Tencent-Map-style Search Results Drawer */}
       {expanded && (
         <div className="glass-panel pointer-events-auto mb-2 w-full max-w-xl overflow-hidden rounded-3xl">
@@ -311,8 +311,8 @@ export function BottomSearchBar({
       )}
 
       {/* Tencent-Map-Style Floating Search Bar */}
-      <div className="glass-pill pointer-events-auto flex w-full max-w-xl items-center gap-2 rounded-full px-4 py-2.5">
-        <Search className="h-4 w-4 shrink-0 text-sky-300" />
+      <div className="glass-pill pointer-events-auto flex w-full max-w-xl items-center gap-2.5 rounded-full px-4 py-2.5">
+        <Search className="h-5 w-5 shrink-0 text-sky-300" />
         <input
           type="text"
           value={query}
@@ -326,14 +326,14 @@ export function BottomSearchBar({
               ? '搜索省市区/镇/村/街道、世界 ID 码、或好友 UID...'
               : '搜索全球国家/城市/街道、世界 ID 码、或好友 UID...'
           }
-          className="w-full bg-transparent text-sm text-white placeholder-slate-400 outline-none"
+          className="w-full bg-transparent text-base text-white placeholder-slate-400 outline-none"
         />
         {query && (
           <button
             onClick={() => setQuery('')}
             className="rounded-full p-0.5 text-slate-400 hover:text-white"
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="h-4 w-4" />
           </button>
         )}
       </div>

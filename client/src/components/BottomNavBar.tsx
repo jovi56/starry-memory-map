@@ -22,8 +22,8 @@ export function BottomNavBar({
   ];
 
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-sky-300/15 bg-cosmos-950/90 px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl">
-      <div className="mx-auto grid h-16 max-w-xl grid-cols-4">
+    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-sky-300/15 bg-cosmos-950/92 px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl">
+      <div className="mx-auto grid h-[4.25rem] max-w-xl grid-cols-4">
         {items.map((item) => {
           const Icon = item.icon;
           const active = activeTab === item.key;
@@ -36,16 +36,16 @@ export function BottomNavBar({
               }`}
             >
               <div className="relative">
-                <Icon className={`h-5 w-5 ${active ? 'drop-shadow-[0_0_8px_rgba(56,189,248,0.8)]' : ''}`} />
+                <Icon className={`h-6 w-6 ${active ? 'drop-shadow-[0_0_8px_rgba(56,189,248,0.85)]' : ''}`} />
                 {Boolean(item.badge && item.badge > 0) && (
-                  <span className="absolute -right-2 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">
+                  <span className="absolute -right-2.5 -top-1.5 flex h-4.5 min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">
                     {item.badge! > 99 ? '99+' : item.badge}
                   </span>
                 )}
               </div>
-              <span className="text-[11px] font-medium">{item.label}</span>
+              <span className="text-xs font-semibold leading-none">{item.label}</span>
               {active && (
-                <span className="absolute bottom-1 h-1 w-6 rounded-full bg-gradient-to-r from-sky-400 to-indigo-400" />
+                <span className="absolute bottom-1 h-1 w-7 rounded-full bg-gradient-to-r from-sky-400 to-indigo-400" />
               )}
             </button>
           );

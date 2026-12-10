@@ -764,7 +764,7 @@ export function App() {
 
               {/* Viral Floating Pills on Map: Replay + Constellation + GeoQuiz + EXIF + Wheel + Capsules */}
               {activeWorld && !selectedMarker && !isImmersiveMode && (
-                <div className="pointer-events-none fixed left-3 top-[120px] z-20 flex max-h-[52vh] flex-col gap-2 overflow-y-auto pr-1 sm:left-4 sm:top-[112px]">
+                <div className="pointer-events-none fixed left-3 top-[7.8rem] z-20 flex max-h-[50vh] flex-col gap-2 overflow-y-auto pr-1 sm:left-4 sm:top-[7.2rem]">
                   {markers.length > 0 && (
                     <button
                       onClick={() => {
@@ -774,7 +774,7 @@ export function App() {
                       }}
                       className="glass-pill pointer-events-auto flex items-center gap-1.5 rounded-full border-sky-300/45 bg-gradient-to-r from-indigo-950/90 to-cosmos-900/90 px-3 py-1.5 text-xs font-semibold text-sky-100 shadow-star transition hover:scale-[1.02] hover:border-amber-300/60 hover:text-amber-100"
                     >
-                      <Play className="h-3.5 w-3.5 fill-amber-300 text-amber-300" />
+                      <Play className="h-4 w-4 fill-amber-300 text-amber-300" />
                       足迹星轨回放
                     </button>
                   )}
@@ -794,7 +794,7 @@ export function App() {
                       }}
                       className="glass-pill pointer-events-auto flex items-center gap-1.5 rounded-full border-indigo-300/50 bg-gradient-to-r from-indigo-950/90 via-purple-950/85 to-cosmos-900/90 px-3 py-1.5 text-xs font-semibold text-indigo-100 shadow-star transition hover:scale-[1.02] hover:border-amber-300/60"
                     >
-                      <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+                      <Sparkles className="h-4 w-4 text-amber-300" />
                       专属星座模式
                     </button>
                   )}
@@ -807,7 +807,7 @@ export function App() {
                       }}
                       className="glass-pill pointer-events-auto flex items-center gap-1.5 rounded-full border-amber-300/50 bg-gradient-to-r from-amber-500/25 via-indigo-950/90 to-cosmos-900/90 px-3 py-1.5 text-xs font-semibold text-amber-100 shadow-gold transition hover:scale-[1.02] hover:border-amber-300"
                     >
-                      <Compass className="h-3.5 w-3.5 text-amber-300" />
+                      <Compass className="h-4 w-4 text-amber-300" />
                       猜猜这是哪儿
                     </button>
                   )}
@@ -827,7 +827,7 @@ export function App() {
                       }}
                       className="glass-pill pointer-events-auto flex items-center gap-1.5 rounded-full border-emerald-300/40 bg-gradient-to-r from-emerald-950/85 to-cosmos-900/90 px-3 py-1.5 text-xs font-semibold text-emerald-100 shadow-star transition hover:scale-[1.02] hover:border-emerald-300"
                     >
-                      <Camera className="h-3.5 w-3.5 text-emerald-300" />
+                      <Camera className="h-4 w-4 text-emerald-300" />
                       相册一键点亮
                     </button>
                   )}
@@ -839,7 +839,7 @@ export function App() {
                     }}
                     className="glass-pill pointer-events-auto flex items-center gap-1.5 rounded-full border-sky-300/40 bg-cosmos-900/85 px-3 py-1.5 text-xs font-semibold text-sky-100 transition hover:scale-[1.02] hover:border-sky-300"
                   >
-                    <Dices className="h-3.5 w-3.5 text-sky-300" />
+                    <Dices className="h-4 w-4 text-sky-300" />
                     下一站转盘
                   </button>
                   <button
@@ -850,7 +850,7 @@ export function App() {
                     }}
                     className="glass-pill pointer-events-auto flex items-center gap-1.5 rounded-full border-purple-300/45 bg-purple-950/75 px-3 py-1.5 text-xs font-semibold text-purple-100 transition hover:scale-[1.02] hover:border-purple-300"
                   >
-                    <Hourglass className="h-3.5 w-3.5 text-purple-300" />
+                    <Hourglass className="h-4 w-4 text-purple-300" />
                     时光胶囊{capsules.length > 0 ? ` (${capsules.length})` : ''}
                   </button>
                   {showOverlapButton && (

@@ -1026,12 +1026,12 @@ export function ChinaStarMap({
 
       {/* Pick-Mode Banner */}
       {pickMode && (
-        <div className="pointer-events-auto absolute left-1/2 top-[118px] z-[450] flex max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-full border border-amber-300/45 bg-cosmos-900/95 px-4 py-1.5 text-center text-xs font-medium text-amber-200 shadow-gold backdrop-blur-md sm:top-[110px]">
+        <div className="pointer-events-auto absolute left-1/2 top-[7.5rem] z-[450] flex max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-full border border-amber-300/45 bg-cosmos-900/95 px-4 py-1.5 text-center text-xs font-medium text-amber-200 shadow-gold backdrop-blur-md sm:top-[7.1rem]">
           <span>✨ 点击世界地图任意城市、城镇、乡村或街道即可自动解析地址并标点（可滚轮放大至街道级）</span>
           <button
             type="button"
             onClick={() => setPickMode(false)}
-            className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-slate-200 transition hover:bg-white/20 hover:text-white"
+            className="shrink-0 rounded-full bg-white/10 px-2.5 py-0.5 text-xs text-slate-200 transition hover:bg-white/20 hover:text-white"
           >
             取消
           </button>
@@ -1040,7 +1040,7 @@ export function ChinaStarMap({
 
       {/* Floating Search Preview Action Banner */}
       {!hideControls && previewLocation && !pickMode && (
-        <div className="glass-panel absolute left-1/2 top-[156px] z-[450] flex w-[min(92vw,420px)] -translate-x-1/2 items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 sm:top-[148px] xl:top-[108px]">
+        <div className="glass-panel absolute left-1/2 top-[10.2rem] z-[450] flex w-[min(92vw,440px)] -translate-x-1/2 items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 sm:top-[9.8rem] xl:top-[6.8rem]">
           <div className="min-w-0">
             <div className="truncate text-xs font-semibold text-white">
               📍 {previewLocation.placeName}
@@ -1073,7 +1073,7 @@ export function ChinaStarMap({
 
       {/* Top-Right Filter Pill + Floating Tencent-Map-style Controls */}
       {!hideControls && (
-      <div className="absolute right-3 top-[120px] z-[450] flex flex-col items-end gap-2 sm:right-5 sm:top-[112px] xl:top-20">
+      <div className="absolute right-3 top-[7.8rem] z-[450] flex flex-col items-end gap-2 sm:right-5 sm:top-[7.2rem] xl:top-20">
         <div className="glass-pill flex items-center gap-1 rounded-full p-1 text-xs">
           {(
             [
@@ -1133,49 +1133,49 @@ export function ChinaStarMap({
                   setPickMode((v) => !v);
                 }}
                 title="点击地图选点（自动解析乡镇/村落/街道）"
-                className={`flex h-10 w-10 items-center justify-center border-b border-sky-300/15 transition ${
+                className={`flex h-11 w-11 items-center justify-center border-b border-sky-300/15 transition ${
                   pickMode ? 'bg-amber-400/30 text-amber-200' : 'text-sky-200 hover:bg-sky-400/15'
                 }`}
               >
-                <MapPinPlus className="h-4 w-4" />
+                <MapPinPlus className="h-5 w-5" />
               </button>
             )}
             <button
               onClick={() => setLayerMenuOpen((v) => !v)}
               title="切换地图图层（星夜/标准/卫星）"
-              className={`flex h-10 w-10 items-center justify-center border-b border-sky-300/15 transition ${
+              className={`flex h-11 w-11 items-center justify-center border-b border-sky-300/15 transition ${
                 layerMenuOpen ? 'bg-sky-400/30 text-white' : 'text-sky-200 hover:bg-sky-400/15'
               }`}
             >
-              <Layers className="h-4 w-4" />
+              <Layers className="h-5 w-5" />
             </button>
             <button
               onClick={handleLocateMe}
               title="定位我的真实位置"
-              className="flex h-10 w-10 items-center justify-center border-b border-sky-300/15 text-sky-200 transition hover:bg-sky-400/15"
+              className="flex h-11 w-11 items-center justify-center border-b border-sky-300/15 text-sky-200 transition hover:bg-sky-400/15"
             >
-              <Crosshair className={`h-4 w-4 ${locating ? 'animate-spin text-amber-300' : ''}`} />
+              <Crosshair className={`h-5 w-5 ${locating ? 'animate-spin text-amber-300' : ''}`} />
             </button>
             <button
               onClick={zoomIn}
               title="放大（可放大至村落街道）"
-              className="flex h-10 w-10 items-center justify-center border-b border-sky-300/15 text-slate-200 transition hover:bg-sky-400/15"
+              className="flex h-11 w-11 items-center justify-center border-b border-sky-300/15 text-slate-200 transition hover:bg-sky-400/15"
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-5 w-5" />
             </button>
             <button
               onClick={zoomOut}
               title="缩小"
-              className="flex h-10 w-10 items-center justify-center border-b border-sky-300/15 text-slate-200 transition hover:bg-sky-400/15"
+              className="flex h-11 w-11 items-center justify-center border-b border-sky-300/15 text-slate-200 transition hover:bg-sky-400/15"
             >
-              <Minus className="h-4 w-4" />
+              <Minus className="h-5 w-5" />
             </button>
             <button
               onClick={resetView}
               title={mapRegion === 'china' ? '重置全国视角' : '重置全球视角'}
-              className="flex h-10 w-10 items-center justify-center text-slate-200 transition hover:bg-sky-400/15"
+              className="flex h-11 w-11 items-center justify-center text-slate-200 transition hover:bg-sky-400/15"
             >
-              <Compass className="h-4 w-4" />
+              <Compass className="h-5 w-5" />
             </button>
           </div>
         </div>
@@ -1184,7 +1184,7 @@ export function ChinaStarMap({
 
       {/* Bottom-Left Zoom Level + Legend Pill */}
       {!hideControls && (
-      <div className="pointer-events-none absolute bottom-36 left-3 z-[420] hidden items-center gap-3 rounded-full bg-cosmos-950/80 px-3 py-1.5 text-[11px] text-slate-300 ring-1 ring-sky-400/20 backdrop-blur-md sm:flex">
+      <div className="pointer-events-none absolute bottom-[9.4rem] left-3 z-[420] hidden items-center gap-3 rounded-full bg-cosmos-950/80 px-3.5 py-1.5 text-xs text-slate-300 ring-1 ring-sky-400/20 backdrop-blur-md sm:flex">
         <span className="rounded-full bg-sky-500/20 px-2 py-0.5 text-[10px] font-medium text-sky-200">
           Z{zoom} · {getZoomScaleLabel(zoom, mapRegion)}
         </span>

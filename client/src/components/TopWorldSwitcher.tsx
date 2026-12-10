@@ -272,7 +272,7 @@ export function TopWorldSwitcher({
     <>
       {/* Top Floating Bar */}
       <div className="pointer-events-none fixed inset-x-0 top-0 z-30 flex flex-col items-center px-3 pt-3">
-        <div className="pointer-events-auto relative z-20 flex w-full max-w-xl items-center justify-between gap-2">
+        <div className="pointer-events-auto relative z-20 flex w-full max-w-2xl items-center justify-between gap-2">
           {/* Core Two-Button Switcher: 主世界 | 自定义世界 */}
           <div className="glass-pill relative flex items-center rounded-full p-1">
             <button
@@ -286,7 +286,7 @@ export function TopWorldSwitcher({
                   : 'text-slate-300 hover:text-white'
               }`}
             >
-              <Globe2 className="h-3.5 w-3.5 text-sky-300" />
+              <Globe2 className="h-4 w-4 text-sky-300" />
               主世界
             </button>
 
@@ -298,11 +298,11 @@ export function TopWorldSwitcher({
                   : 'text-slate-300 hover:text-white'
               }`}
             >
-              <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+              <Sparkles className="h-4 w-4 text-amber-300" />
               <span className="max-w-[110px] truncate sm:max-w-[160px]">
                 {!isMainTab && activeWorld ? activeWorld.name : '自定义世界'}
               </span>
-              <ChevronDown className={`h-3.5 w-3.5 transition ${dropdownOpen ? 'rotate-180' : ''}`} />
+              <ChevronDown className={`h-4 w-4 transition ${dropdownOpen ? 'rotate-180' : ''}`} />
             </button>
 
             {/* Dropdown Menu for Custom Worlds */}
@@ -442,10 +442,10 @@ export function TopWorldSwitcher({
         </div>
 
         {/* Second Row directly under 主世界: [国内 | 国际] Toggle + Active World Stats */}
-        <div className="pointer-events-auto relative z-10 mt-2 flex w-full max-w-xl flex-wrap items-center justify-between gap-2">
+        <div className="pointer-events-auto relative z-10 mt-2 flex w-full max-w-2xl flex-wrap items-center justify-between gap-2">
           {/* Domestic China / International Switcher Pill */}
           <div
-            className="glass-pill flex items-center rounded-full p-0.5 text-[11px]"
+            className="glass-pill flex items-center rounded-full p-0.5 text-xs"
             role="group"
             aria-label="切换国内与国际地图"
           >
@@ -458,7 +458,7 @@ export function TopWorldSwitcher({
                   : 'text-slate-300 hover:text-white'
               }`}
             >
-              <MapPin className="h-3 w-3 text-sky-300" />
+              <MapPin className="h-3.5 w-3.5 text-sky-300" />
               国内
             </button>
             <button
@@ -470,7 +470,7 @@ export function TopWorldSwitcher({
                   : 'text-slate-300 hover:text-white'
               }`}
             >
-              <Globe2 className="h-3 w-3 text-amber-300" />
+              <Globe2 className="h-3.5 w-3.5 text-amber-300" />
               国际
             </button>
           </div>
