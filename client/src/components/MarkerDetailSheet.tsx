@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../api/client';
+import { compressImageFile } from '../utils/exifParser';
 import { STICKER_PRESETS, TIMING_TAGS } from '../data/viralTemplates';
 import type {
   CityGlow,
@@ -179,7 +180,9 @@ export function MarkerDetailSheet({
     }
     setUploading(true);
     try {
-      const res = await api.uploadImages(files.slice(0, remaining));
+      const selected = files.slice(0, remaining);
+      const compressed = await Promise.all(selected.map((f) => compressImageFile(f)));
+      const res = await api.uploadImages(compressed);
       setImages((prev) => [...prev, ...res.urls].slice(0, 9));
     } catch (err) {
       onToast(err instanceof Error ? err.message : '图片上传失败');

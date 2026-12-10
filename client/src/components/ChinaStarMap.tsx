@@ -1026,7 +1026,7 @@ export function ChinaStarMap({
 
       {/* Pick-Mode Banner */}
       {pickMode && (
-        <div className="pointer-events-auto absolute left-1/2 top-20 z-[450] flex max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-full border border-amber-300/45 bg-cosmos-900/95 px-4 py-1.5 text-center text-xs font-medium text-amber-200 shadow-gold backdrop-blur-md">
+        <div className="pointer-events-auto absolute left-1/2 top-[118px] z-[450] flex max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-full border border-amber-300/45 bg-cosmos-900/95 px-4 py-1.5 text-center text-xs font-medium text-amber-200 shadow-gold backdrop-blur-md sm:top-[110px]">
           <span>✨ 点击世界地图任意城市、城镇、乡村或街道即可自动解析地址并标点（可滚轮放大至街道级）</span>
           <button
             type="button"
@@ -1040,7 +1040,7 @@ export function ChinaStarMap({
 
       {/* Floating Search Preview Action Banner */}
       {!hideControls && previewLocation && !pickMode && (
-        <div className="glass-panel absolute left-1/2 top-32 z-[450] flex w-[min(92vw,420px)] -translate-x-1/2 items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 lg:top-20">
+        <div className="glass-panel absolute left-1/2 top-[156px] z-[450] flex w-[min(92vw,420px)] -translate-x-1/2 items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 sm:top-[148px] xl:top-[108px]">
           <div className="min-w-0">
             <div className="truncate text-xs font-semibold text-white">
               📍 {previewLocation.placeName}
@@ -1073,7 +1073,7 @@ export function ChinaStarMap({
 
       {/* Top-Right Filter Pill + Floating Tencent-Map-style Controls */}
       {!hideControls && (
-      <div className="absolute right-3 top-20 z-[450] flex flex-col items-end gap-2 sm:right-5">
+      <div className="absolute right-3 top-[120px] z-[450] flex flex-col items-end gap-2 sm:right-5 sm:top-[112px] xl:top-20">
         <div className="glass-pill flex items-center gap-1 rounded-full p-1 text-xs">
           {(
             [

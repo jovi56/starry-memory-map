@@ -18,7 +18,19 @@
    - 选择刚推送的 `starry-memory-map` 仓库，点击 **Apply**；
    - 等待约 3～5 分钟自动构建完成，即可拿到永久固定的公网 HTTPS 微信 H5 链接（如 `https://starry-memory-map.onrender.com`），电脑关机后也能长期访问！
 
-> **免费版小提示**：Render Free 闲置 15 分钟会自动休眠（下次打开约等 20～40 秒冷启动唤醒），且服务重启或重新部署时会重置容器内 SQLite 数据。
+> **免费版小提示**：Render Free 闲置 15 分钟会自动休眠（下次打开约等 20～40 秒冷启动唤醒）。若未配置外部数据库，服务重启后会重置容器内数据；**按下方步骤免费接入 Neon 数据库（0 元、免信用卡）即可让账号、世界、标点、评论与上传照片永久保存！**
+
+### 永久保存数据与照片：1 分钟接入 0 元免费云数据库（Neon PostgreSQL）
+
+本项目内置了**自动云端持久化引擎**（支持任意 PostgreSQL，推荐 0 元免绑卡、休眠自动秒醒的 **Neon**）：
+
+1. 打开 https://neon.tech ，点击 **Sign up** 用 GitHub 账号免费登录（无需绑定信用卡）。
+2. 新建一个项目（例如 `starry-memory-map`，区域选默认或 Singapore/US 均可），点击 **Create project**。
+3. 在项目首页点击 **Connect**，复制 **Connection string**（格式如 `postgresql://neondb_owner:xxx@ep-xxx.aws.neon.tech/neondb?sslmode=require`）。
+4. 打开你的 Render 服务控制台 -> 左侧 **Environment** -> 点击 **Add Environment Variable**：
+   - `Key`: `DATABASE_URL`
+   - `Value`: 粘贴刚才复制的 `postgresql://...` 连接串
+5. 点击 **Save, rebuild, and deploy**，部署完成后访问 `https://你的域名/api/health`，看到 `"persistence": { "mode": "postgres", "connected": true }` 即大功告成！此后所有注册账号、世界、足迹、评论及上传照片都会自动同步到免费云端数据库，重启或重新部署永不丢失。
 
 ---
 
@@ -77,5 +89,6 @@ fly deploy
 | `HOST` | `0.0.0.0` | 监听网卡地址 |
 | `DATA_DIR` | `./server/data` | SQLite 数据库与默认上传目录（云端容器设为 `/data`） |
 | `UPLOADS_DIR` | `<DATA_DIR>/uploads` | 回忆图片上传保存目录 |
+| `DATABASE_URL` | 空（可选） | 免费 PostgreSQL 连接串（如 Neon/Supabase），配置后所有数据库记录与上传照片自动持久化到云端，容器重启不丢失 |
 | `JWT_SECRET` | 内置开发值 | 生产环境强烈建议自定义为 32 位以上随机字符串 |
 | `AMAP_KEY` | 空（可选） | 高德 Web 服务 Key，配置后可进一步增强商铺/村委级 POI 搜索 |

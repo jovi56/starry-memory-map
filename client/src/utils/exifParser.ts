@@ -240,6 +240,9 @@ export function haversineKmClient(lng1: number, lat1: number, lng2: number, lat2
 
 // Resize & compress large phone photos before upload (keeps upload super fast on mobile 4G/WeChat H5)
 export async function compressImageFile(file: File, maxDim = 1280, quality = 0.82): Promise<File> {
+  if (file.type === 'image/gif') {
+    return file;
+  }
   if (file.size <= 450 * 1024 && file.type === 'image/jpeg') {
     return file;
   }

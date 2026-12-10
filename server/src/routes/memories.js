@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { areFriends, canAccessWorld, createNotification, db } from '../db.js';
 import { authMiddleware, optionalAuthMiddleware } from '../auth.js';
 import { pushToUsers } from '../ws.js';
+import { isCloudPersistenceEnabled, saveUploadToCloud } from '../cloudPersistence.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const uploadDir = process.env.UPLOADS_DIR
@@ -41,11 +42,24 @@ function canViewMemory(mem, viewerId) {
   return true;
 }
 
-// Upload up to 9 images for a memory post
-router.post('/upload', authMiddleware, upload.array('images', 9), (req, res) => {
+// Upload up to 9 images for a memory post (persists to cloud PostgreSQL when DATABASE_URL is configured)
+router.post('/upload', authMiddleware, upload.array('images', 9), async (req, res) => {
   const files = Array.isArray(req.files) ? req.files : [];
-  const urls = files.map((f) => `/uploads/${f.filename}`);
-  res.json({ urls });
+  try {
+    if (isCloudPersistenceEnabled() && files.length > 0) {
+      await Promise.all(
+        files.map(async (f) => {
+          const buf = await fs.promises.readFile(f.path);
+          await saveUploadToCloud(f.filename, f.mimetype || 'image/jpeg', buf);
+        })
+      );
+    }
+    const urls = files.map((f) => `/uploads/${f.filename}`);
+    res.json({ urls });
+  } catch (err) {
+    console.error('[Upload] Failed to persist images to cloud DB:', err.message);
+    res.status(500).json({ error: '照片写入云端失败，请稍后重试' });
+  }
 });
 
 // List memories & nested tree comments for a marker (supports zero-login guest preview on shared worlds!)

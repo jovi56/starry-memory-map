@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { registerDbForCloudSync, restoreDbFromCloud } from './cloudPersistence.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = process.env.DATA_DIR
@@ -11,8 +12,10 @@ if (!fs.existsSync(dataDir)) {
   fs.mkdirSync(dataDir, { recursive: true });
 }
 
-const dbPath = path.join(dataDir, 'starmap.db');
+export const dbPath = path.join(dataDir, 'starmap.db');
+await restoreDbFromCloud(dbPath);
 export const db = new DatabaseSync(dbPath);
+registerDbForCloudSync(db, dbPath);
 
 db.exec('PRAGMA foreign_keys = ON;');
 db.exec('PRAGMA journal_mode = WAL;');

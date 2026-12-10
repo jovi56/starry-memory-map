@@ -12,6 +12,9 @@ services:
         value: /data
       - key: JWT_SECRET
         generateValue: true
+      # 免费云端持久化（Neon / Supabase PostgreSQL 连接串）：配置后用户数据与照片重启永久保存
+      # - key: DATABASE_URL
+      #   sync: false
       # 可选：填写高德 Web 服务 Key 获得商铺/村委级精细 POI 检索
       # - key: AMAP_KEY
       #   sync: false
