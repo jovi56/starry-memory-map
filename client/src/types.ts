@@ -16,6 +16,8 @@ export interface User {
   username: string;
   nickname: string;
   avatarColor: string;
+  avatarUrl?: string;
+  coverUrl?: string;
   bio: string;
   mainWorldPrivacy: MainWorldPrivacy;
   isGuestQuick?: boolean;
@@ -205,6 +207,7 @@ export interface MutualFriendBrief {
   uid: string;
   nickname: string;
   avatarColor: string;
+  avatarUrl?: string;
 }
 
 export interface FriendProfileDetail {

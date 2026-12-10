@@ -86,9 +86,39 @@ export const api = {
     }),
   me: () =>
     request<{ user: User; mainWorldId: number | null; stats: UserStats }>('/api/auth/me'),
-  updateProfile: (body: Partial<{ nickname: string; bio: string; mainWorldPrivacy: MainWorldPrivacy; avatarColor: string }>) =>
+  updateProfile: (
+    body: Partial<{
+      nickname: string;
+      bio: string;
+      mainWorldPrivacy: MainWorldPrivacy;
+      avatarColor: string;
+      avatarUrl: string;
+      coverUrl: string;
+    }>
+  ) =>
     request<{ user: User }>('/api/auth/profile', {
       method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+  uploadAvatar: (file: File) => {
+    const fd = new FormData();
+    fd.append('image', file);
+    return request<{ avatarUrl: string; user: User }>('/api/auth/avatar', {
+      method: 'POST',
+      body: fd,
+    });
+  },
+  uploadCover: (file: File) => {
+    const fd = new FormData();
+    fd.append('image', file);
+    return request<{ coverUrl: string; user: User }>('/api/auth/cover', {
+      method: 'POST',
+      body: fd,
+    });
+  },
+  changePassword: (body: { currentPassword?: string; newPassword: string }) =>
+    request<{ ok: boolean; user: User }>('/api/auth/password', {
+      method: 'POST',
       body: JSON.stringify(body),
     }),
   getPrivacyBlocks: () =>

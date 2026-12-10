@@ -7,6 +7,7 @@ import {
   Lock,
   MapPin,
   MessageCircle,
+  Share2,
   ShieldAlert,
   Sparkles,
   UserCheck,
@@ -15,6 +16,8 @@ import {
 } from 'lucide-react';
 import { api } from '../api/client';
 import type { FriendProfileDetail, MainWorldPrivacy, User } from '../types';
+import { UserAvatar } from './UserAvatar';
+import { UserCardModal } from './UserCardModal';
 
 interface FriendProfileModalProps {
   uid: string;
@@ -46,6 +49,7 @@ export function FriendProfileModal({
   const [profile, setProfile] = useState<FriendProfileDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [togglingBlock, setTogglingBlock] = useState(false);
+  const [showShareCard, setShowShareCard] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -112,20 +116,42 @@ export function FriendProfileModal({
         {/* Top Starry Banner */}
         <div
           className="relative h-24 shrink-0 overflow-hidden"
-          style={{
-            background:
-              'radial-gradient(circle at 20% 20%, rgba(56,189,248,0.45), transparent 55%), radial-gradient(circle at 80% 30%, rgba(168,85,247,0.4), transparent 55%), linear-gradient(135deg, #071226 0%, #101f44 100%)',
-          }}
+          style={
+            profile?.user.coverUrl && profile.user.coverUrl.startsWith('/uploads/')
+              ? {
+                  backgroundImage: `linear-gradient(180deg, rgba(6,12,31,0.2) 0%, rgba(6,12,31,0.8) 100%), url(${profile.user.coverUrl})`,
+                  backgroundSize: 'cover',
+                  backgroundPosition: 'center',
+                }
+              : {
+                  background:
+                    profile?.user.coverUrl ||
+                    'radial-gradient(circle at 20% 20%, rgba(56,189,248,0.45), transparent 55%), radial-gradient(circle at 80% 30%, rgba(168,85,247,0.4), transparent 55%), linear-gradient(135deg, #071226 0%, #101f44 100%)',
+                }
+          }
         >
           <div className="absolute inset-0 bg-[radial-gradient(#ffffff_1px,transparent_1px)] opacity-25 [background-size:18px_18px]" />
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="关闭好友主页"
-            className="absolute right-3.5 top-3.5 flex h-8 w-8 items-center justify-center rounded-full bg-cosmos-950/60 text-slate-300 backdrop-blur-md transition hover:bg-cosmos-950/90 hover:text-white"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="absolute right-3.5 top-3.5 flex items-center gap-2">
+            {profile && (
+              <button
+                type="button"
+                onClick={() => setShowShareCard(true)}
+                aria-label="分享好友名片"
+                title="分享名片"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-cosmos-950/60 text-sky-200 backdrop-blur-md transition hover:bg-cosmos-950/90 hover:text-white"
+              >
+                <Share2 className="h-4 w-4" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="关闭好友主页"
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-cosmos-950/60 text-slate-300 backdrop-blur-md transition hover:bg-cosmos-950/90 hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         {loading || !profile ? (
@@ -137,11 +163,14 @@ export function FriendProfileModal({
           <div className="flex-1 overflow-y-auto px-5 pb-5">
             {/* Avatar + Name Header */}
             <div className="-mt-9 flex items-end justify-between gap-3">
-              <div
-                className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl text-2xl font-bold text-white shadow-star ring-4 ring-[#091327]"
-                style={{ background: profile.user.avatarColor }}
-              >
-                {profile.user.nickname.slice(0, 1)}
+              <div className="rounded-full bg-[#091327] p-1 ring-2 ring-sky-400/50 shadow-star">
+                <UserAvatar
+                  nickname={profile.user.nickname}
+                  avatarColor={profile.user.avatarColor}
+                  avatarUrl={profile.user.avatarUrl}
+                  className="h-16 w-16"
+                  textClassName="text-2xl font-bold"
+                />
               </div>
               <span
                 className={`mb-1 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium ring-1 ${privacyMeta.tone}`}
@@ -355,6 +384,15 @@ export function FriendProfileModal({
           </div>
         )}
       </div>
+
+      {showShareCard && profile && (
+        <UserCardModal
+          user={profile.user}
+          stats={profile.stats}
+          onClose={() => setShowShareCard(false)}
+          onToast={onToast}
+        />
+      )}
     </div>
   );
 }

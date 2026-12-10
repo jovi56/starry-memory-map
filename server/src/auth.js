@@ -23,6 +23,8 @@ export function sanitizeUser(row) {
     username: row.username,
     nickname: row.nickname,
     avatarColor: row.avatar_color,
+    avatarUrl: row.avatar_url || '',
+    coverUrl: row.cover_url || '',
     bio: row.bio || '',
     mainWorldPrivacy: row.main_world_privacy || 'friends',
     isGuestQuick: Boolean(row.is_guest_quick),

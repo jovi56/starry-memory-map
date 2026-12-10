@@ -233,6 +233,16 @@ export function initDb() {
   } catch {
     // column already exists
   }
+  try {
+    db.exec(`ALTER TABLE users ADD COLUMN avatar_url TEXT NOT NULL DEFAULT '';`);
+  } catch {
+    // column already exists
+  }
+  try {
+    db.exec(`ALTER TABLE users ADD COLUMN cover_url TEXT NOT NULL DEFAULT '';`);
+  } catch {
+    // column already exists
+  }
 }
 
 export function generateNextUid() {
@@ -298,7 +308,7 @@ export function getMutualFriends(userA, userB) {
   const placeholders = mutualIds.map(() => '?').join(',');
   return db
     .prepare(
-      `SELECT id, uid, nickname, avatar_color
+      `SELECT id, uid, nickname, avatar_color, avatar_url
        FROM users
        WHERE id IN (${placeholders})
        ORDER BY nickname ASC`
@@ -309,6 +319,7 @@ export function getMutualFriends(userA, userB) {
       uid: u.uid,
       nickname: u.nickname,
       avatarColor: u.avatar_color,
+      avatarUrl: u.avatar_url || '',
     }));
 }
 

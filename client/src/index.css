@@ -14,6 +14,34 @@
     }
   }
 
+  html[data-font-scale='sm'] {
+    font-size: 15px;
+  }
+  html[data-font-scale='md'] {
+    font-size: 17px;
+  }
+  html[data-font-scale='lg'] {
+    font-size: 19px;
+  }
+  html[data-font-scale='xl'] {
+    font-size: 21px;
+  }
+
+  @media (min-width: 640px) {
+    html[data-font-scale='sm'] {
+      font-size: 16px;
+    }
+    html[data-font-scale='md'] {
+      font-size: 18px;
+    }
+    html[data-font-scale='lg'] {
+      font-size: 20px;
+    }
+    html[data-font-scale='xl'] {
+      font-size: 22px;
+    }
+  }
+
   html,
   body,
   #root {

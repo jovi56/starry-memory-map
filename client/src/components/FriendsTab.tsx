@@ -15,6 +15,7 @@ import {
 import { api } from '../api/client';
 import type { FriendItem, FriendRequestItem, SearchUserResult, User } from '../types';
 import { FriendProfileModal } from './FriendProfileModal';
+import { UserAvatar } from './UserAvatar';
 
 interface FriendsTabProps {
   currentUser: User;
@@ -136,12 +137,13 @@ export function FriendsTab({
                 className="flex items-center justify-between rounded-2xl bg-cosmos-950/65 p-3"
               >
                 <div className="flex min-w-0 items-center gap-3">
-                  <div
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white"
-                    style={{ background: u.avatarColor }}
-                  >
-                    {u.nickname.slice(0, 1)}
-                  </div>
+                  <UserAvatar
+                    nickname={u.nickname}
+                    avatarColor={u.avatarColor}
+                    avatarUrl={u.avatarUrl}
+                    className="h-10 w-10"
+                    textClassName="text-sm font-bold"
+                  />
                   <div className="min-w-0">
                     <div className="truncate text-sm font-semibold text-white">
                       {u.nickname}
@@ -200,12 +202,13 @@ export function FriendsTab({
                 className="flex items-center justify-between rounded-2xl bg-cosmos-950/70 p-3"
               >
                 <div className="flex items-center gap-3">
-                  <div
-                    className="flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold text-white"
-                    style={{ background: req.user.avatarColor }}
-                  >
-                    {req.user.nickname.slice(0, 1)}
-                  </div>
+                  <UserAvatar
+                    nickname={req.user.nickname}
+                    avatarColor={req.user.avatarColor}
+                    avatarUrl={req.user.avatarUrl}
+                    className="h-9 w-9"
+                    textClassName="text-xs font-bold"
+                  />
                   <div>
                     <div className="text-sm font-semibold text-white">
                       {req.user.nickname}{' '}
@@ -258,12 +261,13 @@ export function FriendsTab({
                   onClick={() => setProfileUid(f.uid)}
                   className="flex min-w-0 flex-1 items-center gap-3 text-left"
                 >
-                  <div
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-base font-bold text-white shadow-star"
-                    style={{ background: f.avatarColor }}
-                  >
-                    {f.nickname.slice(0, 1)}
-                  </div>
+                  <UserAvatar
+                    nickname={f.nickname}
+                    avatarColor={f.avatarColor}
+                    avatarUrl={f.avatarUrl}
+                    className="h-11 w-11 shadow-star"
+                    textClassName="text-base font-bold"
+                  />
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="truncate text-sm font-semibold text-white">{f.nickname}</span>
