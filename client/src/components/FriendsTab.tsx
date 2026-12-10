@@ -1,15 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import {
   Check,
+  EyeOff,
   Globe2,
+  Lock,
   MessageCircle,
   Search,
   Sparkles,
+  UserCircle2,
   UserPlus,
+  Users,
   X,
 } from 'lucide-react';
 import { api } from '../api/client';
 import type { FriendItem, FriendRequestItem, SearchUserResult, User } from '../types';
+import { FriendProfileModal } from './FriendProfileModal';
 
 interface FriendsTabProps {
   currentUser: User;
@@ -30,6 +35,7 @@ export function FriendsTab({
   const [searchText, setSearchText] = useState('');
   const [searchResults, setSearchResults] = useState<SearchUserResult[]>([]);
   const [searching, setSearching] = useState(false);
+  const [profileUid, setProfileUid] = useState<string | null>(null);
 
   const loadFriends = async () => {
     try {
@@ -148,6 +154,12 @@ export function FriendsTab({
                 </div>
                 <div className="ml-2 flex shrink-0 items-center gap-1.5">
                   <button
+                    onClick={() => setProfileUid(u.uid)}
+                    className="rounded-xl bg-white/10 px-2.5 py-1.5 text-xs text-slate-100 hover:bg-white/15"
+                  >
+                    主页
+                  </button>
+                  <button
                     onClick={() => onVisitMainWorld(u.uid)}
                     className="rounded-xl bg-indigo-500/25 px-2.5 py-1.5 text-xs text-indigo-100 hover:bg-indigo-500/40"
                   >
@@ -227,7 +239,7 @@ export function FriendsTab({
       <div className="glass-panel flex-1 rounded-3xl p-4">
         <div className="mb-3 flex items-center justify-between">
           <h3 className="text-sm font-semibold text-white">我的好友（{friends.length}）</h3>
-          <span className="text-[11px] text-slate-400">点击可直接进入好友主世界</span>
+          <span className="text-[11px] text-slate-400">点击好友可查看主页或设置隐私权限</span>
         </div>
 
         {friends.length === 0 ? (
@@ -239,9 +251,13 @@ export function FriendsTab({
             {friends.map((f) => (
               <div
                 key={f.id}
-                className="flex flex-col justify-between gap-3 rounded-2xl border border-sky-400/15 bg-cosmos-950/60 p-3.5 sm:flex-row sm:items-center"
+                className="flex flex-col justify-between gap-3 rounded-2xl border border-sky-400/15 bg-cosmos-950/60 p-3.5 transition hover:border-sky-300/35 sm:flex-row sm:items-center"
               >
-                <div className="flex min-w-0 items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setProfileUid(f.uid)}
+                  className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                >
                   <div
                     className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-base font-bold text-white shadow-star"
                     style={{ background: f.avatarColor }}
@@ -249,33 +265,69 @@ export function FriendsTab({
                     {f.nickname.slice(0, 1)}
                   </div>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <span className="truncate text-sm font-semibold text-white">{f.nickname}</span>
                       <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] text-sky-300">
                         UID {f.uid}
                       </span>
+                      {f.blockedFromMyMainWorld && (
+                        <span className="inline-flex items-center gap-0.5 rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] text-rose-200 ring-1 ring-rose-400/30">
+                          <EyeOff className="h-2.5 w-2.5" />
+                          不让 TA 看我世界
+                        </span>
+                      )}
                     </div>
                     <div className="mt-0.5 truncate text-xs text-slate-400">{f.bio || '收集旅途中的星光'}</div>
-                    <div className="mt-1 flex items-center gap-2 text-[11px] text-amber-200/85">
+                    <div className="mt-1 flex flex-wrap items-center gap-2.5 text-[11px] text-amber-200/85">
                       <span className="flex items-center gap-1">
                         <Sparkles className="h-3 w-3 text-amber-300" />
                         已点亮 {f.litCities} 城 · {f.visitedCount} 处
                       </span>
+                      {typeof f.mutualFriendCount === 'number' && (
+                        <span className="flex items-center gap-1 text-emerald-300/85">
+                          <Users className="h-3 w-3" />
+                          共同好友 {f.mutualFriendCount}
+                        </span>
+                      )}
                     </div>
                   </div>
-                </div>
+                </button>
 
-                <div className="flex shrink-0 items-center gap-2">
+                <div className="flex shrink-0 items-center gap-1.5">
                   <button
-                    onClick={() => onVisitMainWorld(f.uid)}
-                    className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-gradient-to-r from-sky-500/30 to-indigo-500/30 px-3 py-2 text-xs font-medium text-sky-100 ring-1 ring-sky-400/35 hover:brightness-110 sm:flex-none"
+                    type="button"
+                    onClick={() => setProfileUid(f.uid)}
+                    className="flex items-center justify-center gap-1 rounded-xl bg-white/10 px-2.5 py-2 text-xs font-medium text-sky-100 ring-1 ring-white/10 hover:bg-white/15"
                   >
-                    <Globe2 className="h-3.5 w-3.5" />
-                    进入主世界
+                    <UserCircle2 className="h-3.5 w-3.5 text-sky-300" />
+                    主页
                   </button>
                   <button
+                    type="button"
+                    onClick={() => {
+                      if (f.canVisitTheirMainWorld === false) {
+                        onToast(f.visitDenyReason || '对方已设置隐私权限，暂无法进入主世界');
+                        return;
+                      }
+                      onVisitMainWorld(f.uid);
+                    }}
+                    className={`flex flex-1 items-center justify-center gap-1 rounded-xl px-3 py-2 text-xs font-medium transition sm:flex-none ${
+                      f.canVisitTheirMainWorld === false
+                        ? 'bg-white/5 text-slate-400 ring-1 ring-white/10 hover:bg-white/10'
+                        : 'bg-gradient-to-r from-sky-500/30 to-indigo-500/30 text-sky-100 ring-1 ring-sky-400/35 hover:brightness-110'
+                    }`}
+                  >
+                    {f.canVisitTheirMainWorld === false ? (
+                      <Lock className="h-3.5 w-3.5" />
+                    ) : (
+                      <Globe2 className="h-3.5 w-3.5" />
+                    )}
+                    主世界
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => onStartDm(f)}
-                    className="flex items-center justify-center gap-1 rounded-xl bg-white/5 px-3 py-2 text-xs text-slate-200 ring-1 ring-white/10 hover:bg-white/10"
+                    className="flex items-center justify-center gap-1 rounded-xl bg-white/5 px-2.5 py-2 text-xs text-slate-200 ring-1 ring-white/10 hover:bg-white/10"
                   >
                     <MessageCircle className="h-3.5 w-3.5" />
                     私信
@@ -286,6 +338,23 @@ export function FriendsTab({
           </div>
         )}
       </div>
+
+      {profileUid && (
+        <FriendProfileModal
+          uid={profileUid}
+          onClose={() => setProfileUid(null)}
+          onVisitMainWorld={onVisitMainWorld}
+          onStartDm={onStartDm}
+          onBlockChanged={(userId, blocked) => {
+            setFriends((prev) =>
+              prev.map((item) =>
+                item.id === userId ? { ...item, blockedFromMyMainWorld: blocked } : item
+              )
+            );
+          }}
+          onToast={onToast}
+        />
+      )}
     </div>
   );
 }

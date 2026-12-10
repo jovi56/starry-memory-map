@@ -1,6 +1,11 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
-import { db, generateNextUid } from '../db.js';
+import {
+  db,
+  generateNextUid,
+  getBlockedMainWorldUserIds,
+  getMutualFriendCount,
+} from '../db.js';
 import { authMiddleware, sanitizeUser, signToken } from '../auth.js';
 
 const router = Router();
@@ -181,7 +186,7 @@ router.get('/me', authMiddleware, (req, res) => {
 // Update profile & Main World privacy
 router.patch('/profile', authMiddleware, (req, res) => {
   const { nickname, bio, mainWorldPrivacy, avatarColor } = req.body || {};
-  const allowedPrivacy = ['public', 'friends', 'private'];
+  const allowedPrivacy = ['public', 'friends', 'mutual_friends', 'private'];
 
   const nextNick = nickname !== undefined ? String(nickname).trim().slice(0, 24) : req.user.nickname;
   const nextBio = bio !== undefined ? String(bio).trim().slice(0, 120) : req.user.bio;
@@ -204,6 +209,50 @@ router.patch('/profile', authMiddleware, (req, res) => {
 
   const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
   res.json({ user: sanitizeUser(updated) });
+});
+
+// Get list of friends + who is blocked from entering my main world
+router.get('/privacy-blocks', authMiddleware, (req, res) => {
+  const userId = req.user.id;
+  const blockedSet = new Set(getBlockedMainWorldUserIds(userId));
+  const friendRows = db
+    .prepare(
+      `SELECT u.*
+       FROM friendships f
+       JOIN users u ON u.id = CASE WHEN f.requester_id = ? THEN f.addressee_id ELSE f.requester_id END
+       WHERE f.status = 'accepted' AND (f.requester_id = ? OR f.addressee_id = ?)
+       ORDER BY u.nickname ASC`
+    )
+    .all(userId, userId, userId);
+
+  res.json({
+    blockedUserIds: [...blockedSet],
+    friends: friendRows.map((u) => ({
+      ...sanitizeUser(u),
+      mutualFriendCount: getMutualFriendCount(userId, u.id),
+      blockedFromMyMainWorld: blockedSet.has(Number(u.id)),
+    })),
+  });
+});
+
+// Batch replace list of users blocked from entering my main world
+router.put('/privacy-blocks', authMiddleware, (req, res) => {
+  const userId = Number(req.user.id);
+  const rawIds = Array.isArray(req.body?.blockedUserIds) ? req.body.blockedUserIds : [];
+  const nextIds = [...new Set(rawIds.map(Number).filter((id) => Number.isInteger(id) && id > 0 && id !== userId))];
+
+  db.prepare('DELETE FROM main_world_blocks WHERE owner_id = ?').run(userId);
+  const insertStmt = db.prepare(
+    'INSERT OR IGNORE INTO main_world_blocks (owner_id, blocked_user_id) VALUES (?, ?)'
+  );
+  const userExists = db.prepare('SELECT id FROM users WHERE id = ?');
+  for (const targetId of nextIds) {
+    if (userExists.get(targetId)) {
+      insertStmt.run(userId, targetId);
+    }
+  }
+
+  res.json({ ok: true, blockedUserIds: getBlockedMainWorldUserIds(userId) });
 });
 
 export default router;

@@ -2,13 +2,16 @@ import type {
   CityGlow,
   DmConversation,
   FriendItem,
+  FriendProfileDetail,
   FriendRequestItem,
   LocationCandidate,
+  MainWorldPrivacy,
   Marker,
   MarkerReactions,
   MarkerStatus,
   MemoryItem,
   NotificationItem,
+  PrivacyBlockFriendItem,
   PrivacyLevel,
   PrivateMessage,
   QuizLeaderboardEntry,
@@ -82,10 +85,17 @@ export const api = {
     }),
   me: () =>
     request<{ user: User; mainWorldId: number | null; stats: UserStats }>('/api/auth/me'),
-  updateProfile: (body: Partial<{ nickname: string; bio: string; mainWorldPrivacy: PrivacyLevel; avatarColor: string }>) =>
+  updateProfile: (body: Partial<{ nickname: string; bio: string; mainWorldPrivacy: MainWorldPrivacy; avatarColor: string }>) =>
     request<{ user: User }>('/api/auth/profile', {
       method: 'PATCH',
       body: JSON.stringify(body),
+    }),
+  getPrivacyBlocks: () =>
+    request<{ blockedUserIds: number[]; friends: PrivacyBlockFriendItem[] }>('/api/auth/privacy-blocks'),
+  updatePrivacyBlocks: (blockedUserIds: number[]) =>
+    request<{ ok: boolean; blockedUserIds: number[] }>('/api/auth/privacy-blocks', {
+      method: 'PUT',
+      body: JSON.stringify({ blockedUserIds }),
     }),
 
   // Zero-login Share Preview
@@ -245,6 +255,16 @@ export const api = {
     request<{ users: SearchUserResult[] }>(`/api/friends/search?q=${encodeURIComponent(q)}`),
   getFriends: () =>
     request<{ friends: FriendItem[]; incomingRequests: FriendRequestItem[] }>('/api/friends'),
+  getFriendProfile: (uid: string) =>
+    request<{ profile: FriendProfileDetail }>(`/api/friends/${encodeURIComponent(uid)}/profile`),
+  setFriendMainWorldBlock: (userId: number, blocked: boolean) =>
+    request<{ ok: boolean; userId: number; blocked: boolean; blockedUserIds: number[] }>(
+      `/api/friends/${userId}/block-main-world`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ blocked }),
+      }
+    ),
   sendFriendRequest: (uid: string) =>
     request<{ status: string; message: string }>('/api/friends/request', {
       method: 'POST',

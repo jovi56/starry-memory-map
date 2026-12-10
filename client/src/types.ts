@@ -1,4 +1,5 @@
 export type PrivacyLevel = 'public' | 'friends' | 'private';
+export type MainWorldPrivacy = 'public' | 'friends' | 'mutual_friends' | 'private';
 export type MarkerStatus = 'visited' | 'wishlist';
 export type TabKey = 'home' | 'friends' | 'messages' | 'profile';
 export type WorldTemplateKey = 'default' | 'graduation' | 'treasure' | 'couple' | 'wishlist_pool';
@@ -10,7 +11,7 @@ export interface User {
   nickname: string;
   avatarColor: string;
   bio: string;
-  mainWorldPrivacy: PrivacyLevel;
+  mainWorldPrivacy: MainWorldPrivacy;
   isGuestQuick?: boolean;
   createdAt?: string;
 }
@@ -183,6 +184,43 @@ export interface FriendItem extends User {
   mainWorldId: number | null;
   litCities: number;
   visitedCount: number;
+  wishlistCount?: number;
+  mutualFriendCount?: number;
+  blockedFromMyMainWorld?: boolean;
+  canVisitTheirMainWorld?: boolean;
+  visitDenyReason?: string;
+}
+
+export interface MutualFriendBrief {
+  id: number;
+  uid: string;
+  nickname: string;
+  avatarColor: string;
+}
+
+export interface FriendProfileDetail {
+  user: User;
+  isFriend: boolean;
+  friendStatus: 'self' | 'accepted' | 'outgoing' | 'incoming' | 'none';
+  mainWorldId: number | null;
+  blockedFromMyMainWorld: boolean;
+  canVisitTheirMainWorld: boolean;
+  visitDenyReason: string;
+  stats: {
+    litCities: number;
+    visitedCount: number;
+    wishlistCount: number;
+    memoryCount: number;
+  };
+  recentCities: string[];
+  mutualFriends: MutualFriendBrief[];
+  mutualFriendCount: number;
+  sharedWorlds: { id: number; name: string; code: string }[];
+}
+
+export interface PrivacyBlockFriendItem extends User {
+  mutualFriendCount: number;
+  blockedFromMyMainWorld: boolean;
 }
 
 export interface FriendRequestItem {

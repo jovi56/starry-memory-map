@@ -1,5 +1,14 @@
 import { Router } from 'express';
-import { areFriends, createNotification, db } from '../db.js';
+import {
+  areFriends,
+  canAccessWorld,
+  createNotification,
+  db,
+  getBlockedMainWorldUserIds,
+  getMutualFriendCount,
+  getMutualFriends,
+  isBlockedFromMainWorld,
+} from '../db.js';
 import { authMiddleware, sanitizeUser } from '../auth.js';
 import { pushToUsers } from '../ws.js';
 
@@ -47,12 +56,14 @@ router.get('/search', (req, res) => {
 // List accepted friends + pending incoming requests
 router.get('/', (req, res) => {
   const userId = req.user.id;
+  const blockedSet = new Set(getBlockedMainWorldUserIds(userId));
   const friendRows = db
     .prepare(
       `SELECT u.*,
               w.id AS main_world_id,
               (SELECT COUNT(DISTINCT city) FROM markers m WHERE m.world_id = w.id AND m.status = 'visited') AS lit_cities,
-              (SELECT COUNT(*) FROM markers m WHERE m.world_id = w.id AND m.status = 'visited') AS visited_count
+              (SELECT COUNT(*) FROM markers m WHERE m.world_id = w.id AND m.status = 'visited') AS visited_count,
+              (SELECT COUNT(*) FROM markers m WHERE m.world_id = w.id AND m.status = 'wishlist') AS wishlist_count
        FROM friendships f
        JOIN users u ON u.id = CASE WHEN f.requester_id = ? THEN f.addressee_id ELSE f.requester_id END
        LEFT JOIN worlds w ON w.owner_id = u.id AND w.type = 'main'
@@ -72,17 +83,171 @@ router.get('/', (req, res) => {
     .all(userId);
 
   res.json({
-    friends: friendRows.map((r) => ({
-      ...sanitizeUser(r),
-      mainWorldId: r.main_world_id,
-      litCities: Number(r.lit_cities || 0),
-      visitedCount: Number(r.visited_count || 0),
-    })),
+    friends: friendRows.map((r) => {
+      const worldStub = r.main_world_id ? { id: r.main_world_id, type: 'main', owner_id: r.id } : null;
+      const access = worldStub ? canAccessWorld(worldStub, userId) : { allowed: false, reason: '对方尚未初始化主世界' };
+      return {
+        ...sanitizeUser(r),
+        mainWorldId: r.main_world_id,
+        litCities: Number(r.lit_cities || 0),
+        visitedCount: Number(r.visited_count || 0),
+        wishlistCount: Number(r.wishlist_count || 0),
+        mutualFriendCount: getMutualFriendCount(userId, r.id),
+        blockedFromMyMainWorld: blockedSet.has(Number(r.id)),
+        canVisitTheirMainWorld: Boolean(access.allowed),
+        visitDenyReason: access.allowed ? '' : access.reason || '',
+      };
+    }),
     incomingRequests: incomingRows.map((r) => ({
       requestId: r.request_id,
       requestedAt: r.requested_at,
       user: sanitizeUser(r),
     })),
+  });
+});
+
+// Get a friend's (or user's) profile card details, mutual friends, and privacy controls
+router.get('/:uid/profile', (req, res) => {
+  const viewerId = Number(req.user.id);
+  const targetUid = String(req.params.uid || '').trim();
+  const target = db.prepare('SELECT * FROM users WHERE uid = ?').get(targetUid);
+  if (!target) return res.status(404).json({ error: '未找到该用户' });
+
+  const targetId = Number(target.id);
+  let friendStatus = targetId === viewerId ? 'self' : 'none';
+  if (targetId !== viewerId) {
+    const relation = db
+      .prepare(
+        `SELECT * FROM friendships
+         WHERE (requester_id = ? AND addressee_id = ?) OR (requester_id = ? AND addressee_id = ?)`
+      )
+      .get(viewerId, targetId, targetId, viewerId);
+    if (relation) {
+      if (relation.status === 'accepted') friendStatus = 'accepted';
+      else if (relation.status === 'pending') {
+        friendStatus = Number(relation.requester_id) === viewerId ? 'outgoing' : 'incoming';
+      }
+    }
+  }
+
+  const mainWorld = db
+    .prepare(`SELECT * FROM worlds WHERE owner_id = ? AND type = 'main'`)
+    .get(targetId);
+
+  const access = mainWorld
+    ? canAccessWorld(mainWorld, viewerId)
+    : { allowed: false, reason: '对方尚未初始化主世界' };
+
+  const statsRow = mainWorld
+    ? db
+        .prepare(
+          `SELECT
+             COUNT(DISTINCT CASE WHEN status = 'visited' THEN city END) AS lit_cities,
+             COUNT(CASE WHEN status = 'visited' THEN 1 END) AS visited_count,
+             COUNT(CASE WHEN status = 'wishlist' THEN 1 END) AS wishlist_count
+           FROM markers WHERE world_id = ?`
+        )
+        .get(mainWorld.id)
+    : null;
+
+  const memoryCount = mainWorld
+    ? Number(
+        db
+          .prepare(`SELECT COUNT(*) AS c FROM memories WHERE world_id = ? AND parent_id IS NULL`)
+          .get(mainWorld.id)?.c || 0
+      )
+    : 0;
+
+  const recentCities =
+    mainWorld && access.allowed
+      ? db
+          .prepare(
+            `SELECT city, MAX(created_at) AS latest_at
+             FROM markers
+             WHERE world_id = ? AND status = 'visited'
+             GROUP BY city
+             ORDER BY latest_at DESC
+             LIMIT 8`
+          )
+          .all(mainWorld.id)
+          .map((r) => r.city)
+      : [];
+
+  const mutualFriends = getMutualFriends(viewerId, targetId);
+
+  const sharedWorlds =
+    targetId === viewerId
+      ? []
+      : db
+          .prepare(
+            `SELECT w.id, w.name, w.code
+             FROM worlds w
+             JOIN world_members m1 ON m1.world_id = w.id AND m1.user_id = ?
+             JOIN world_members m2 ON m2.world_id = w.id AND m2.user_id = ?
+             WHERE w.type = 'custom'
+             ORDER BY w.created_at DESC
+             LIMIT 6`
+          )
+          .all(viewerId, targetId)
+          .map((w) => ({ id: Number(w.id), name: w.name, code: w.code }));
+
+  res.json({
+    profile: {
+      user: sanitizeUser(target),
+      isFriend: friendStatus === 'accepted',
+      friendStatus,
+      mainWorldId: mainWorld?.id || null,
+      blockedFromMyMainWorld: isBlockedFromMainWorld(viewerId, targetId),
+      canVisitTheirMainWorld: Boolean(access.allowed),
+      visitDenyReason: access.allowed ? '' : access.reason || '',
+      stats: {
+        litCities: Number(statsRow?.lit_cities || 0),
+        visitedCount: Number(statsRow?.visited_count || 0),
+        wishlistCount: Number(statsRow?.wishlist_count || 0),
+        memoryCount,
+      },
+      recentCities,
+      mutualFriends,
+      mutualFriendCount: mutualFriends.length,
+      sharedWorlds,
+    },
+  });
+});
+
+// Toggle "do not let this friend enter my main world"
+router.put('/:userId/block-main-world', (req, res) => {
+  const ownerId = Number(req.user.id);
+  const targetUserId = Number(req.params.userId);
+  const blocked = Boolean(req.body?.blocked);
+
+  if (!Number.isInteger(targetUserId) || targetUserId <= 0) {
+    return res.status(400).json({ error: '无效的用户 ID' });
+  }
+  if (targetUserId === ownerId) {
+    return res.status(400).json({ error: '不能对自己设置访问限制' });
+  }
+  const target = db.prepare('SELECT id, nickname FROM users WHERE id = ?').get(targetUserId);
+  if (!target) {
+    return res.status(404).json({ error: '用户不存在' });
+  }
+
+  if (blocked) {
+    db.prepare('INSERT OR IGNORE INTO main_world_blocks (owner_id, blocked_user_id) VALUES (?, ?)').run(
+      ownerId,
+      targetUserId
+    );
+  } else {
+    db.prepare('DELETE FROM main_world_blocks WHERE owner_id = ? AND blocked_user_id = ?').run(
+      ownerId,
+      targetUserId
+    );
+  }
+
+  res.json({
+    ok: true,
+    userId: targetUserId,
+    blocked,
+    blockedUserIds: getBlockedMainWorldUserIds(ownerId),
   });
 });
 

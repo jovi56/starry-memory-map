@@ -49,7 +49,18 @@ router.get('/preview', (req, res) => {
   }
 
   const privacy = targetUser.main_world_privacy || 'friends';
-  const allowed = viewerId ? canAccessWorld(world, viewerId).allowed : privacy === 'public';
+  const access = viewerId
+    ? canAccessWorld(world, viewerId)
+    : {
+        allowed: privacy === 'public',
+        reason:
+          privacy === 'private'
+            ? `${targetUser.nickname} 的主世界已设为仅自己可见`
+            : privacy === 'mutual_friends'
+              ? `${targetUser.nickname} 的主世界设为仅共同好友可见，登录后互加好友并拥有共同好友即可解锁`
+              : `${targetUser.nickname} 的主世界设为仅好友可见，1 秒轻加入并加好友即可解锁完整地图`,
+      };
+  const allowed = Boolean(access.allowed);
 
   if (!allowed) {
     const counts = db
@@ -65,10 +76,7 @@ router.get('/preview', (req, res) => {
       locked: true,
       isGuestPreview: !viewerId,
       privacy,
-      reason:
-        privacy === 'private'
-          ? `${targetUser.nickname} 的主世界已设为仅自己可见`
-          : `${targetUser.nickname} 的主世界设为仅好友可见，1 秒轻加入并加好友即可解锁完整地图`,
+      reason: access.reason,
       owner: sanitizeUser(targetUser),
       worldSummary: {
         id: world.id,

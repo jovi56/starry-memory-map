@@ -190,6 +190,13 @@ export function initDb() {
       PRIMARY KEY (world_id, marker_id, user_id)
     );
 
+    CREATE TABLE IF NOT EXISTS main_world_blocks (
+      owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      blocked_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+      PRIMARY KEY (owner_id, blocked_user_id)
+    );
+
     CREATE INDEX IF NOT EXISTS idx_markers_world ON markers(world_id);
     CREATE INDEX IF NOT EXISTS idx_memories_marker ON memories(marker_id);
     CREATE INDEX IF NOT EXISTS idx_world_msg_world ON world_messages(world_id);
@@ -199,6 +206,7 @@ export function initDb() {
     CREATE INDEX IF NOT EXISTS idx_quiz_world_score ON quiz_attempts(world_id, score DESC, avg_distance_km ASC);
     CREATE INDEX IF NOT EXISTS idx_capsules_world ON time_capsules(world_id);
     CREATE INDEX IF NOT EXISTS idx_wishlist_votes_world ON wishlist_votes(world_id);
+    CREATE INDEX IF NOT EXISTS idx_main_world_blocks_owner ON main_world_blocks(owner_id);
   `);
 
   // Safe additive column migrations for existing SQLite databases
@@ -266,6 +274,59 @@ export function getFriendIds(userId) {
   return rows.map((r) => Number(r.fid));
 }
 
+export function getMutualFriends(userA, userB) {
+  if (!userA || !userB || Number(userA) === Number(userB)) return [];
+  const friendsA = new Set(getFriendIds(userA));
+  const friendsB = getFriendIds(userB);
+  const mutualIds = friendsB.filter(
+    (fid) => fid !== Number(userA) && fid !== Number(userB) && friendsA.has(fid)
+  );
+  if (mutualIds.length === 0) return [];
+  const placeholders = mutualIds.map(() => '?').join(',');
+  return db
+    .prepare(
+      `SELECT id, uid, nickname, avatar_color
+       FROM users
+       WHERE id IN (${placeholders})
+       ORDER BY nickname ASC`
+    )
+    .all(...mutualIds)
+    .map((u) => ({
+      id: Number(u.id),
+      uid: u.uid,
+      nickname: u.nickname,
+      avatarColor: u.avatar_color,
+    }));
+}
+
+export function getMutualFriendCount(userA, userB) {
+  if (!userA || !userB || Number(userA) === Number(userB)) return 0;
+  const friendsA = new Set(getFriendIds(userA));
+  let count = 0;
+  for (const fid of getFriendIds(userB)) {
+    if (fid !== Number(userA) && fid !== Number(userB) && friendsA.has(fid)) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+export function isBlockedFromMainWorld(ownerId, viewerId) {
+  if (!ownerId || !viewerId || Number(ownerId) === Number(viewerId)) return false;
+  const row = db
+    .prepare('SELECT 1 FROM main_world_blocks WHERE owner_id = ? AND blocked_user_id = ?')
+    .get(ownerId, viewerId);
+  return Boolean(row);
+}
+
+export function getBlockedMainWorldUserIds(ownerId) {
+  if (!ownerId) return [];
+  return db
+    .prepare('SELECT blocked_user_id FROM main_world_blocks WHERE owner_id = ? ORDER BY created_at DESC')
+    .all(ownerId)
+    .map((r) => Number(r.blocked_user_id));
+}
+
 export function canAccessWorld(world, viewerId) {
   if (!world) return { allowed: false, reason: '世界不存在' };
   if (world.type === 'custom') {
@@ -279,11 +340,24 @@ export function canAccessWorld(world, viewerId) {
   if (Number(world.owner_id) === Number(viewerId)) {
     return { allowed: true, canEdit: true };
   }
+  // Per-friend main world blocklist takes highest priority
+  if (viewerId && isBlockedFromMainWorld(world.owner_id, viewerId)) {
+    return { allowed: false, reason: '对方已设置主世界访问权限，暂无法进入' };
+  }
   const owner = db.prepare('SELECT main_world_privacy FROM users WHERE id = ?').get(world.owner_id);
   const privacy = owner?.main_world_privacy || 'friends';
   const friend = areFriends(world.owner_id, viewerId);
   if (privacy === 'private') {
     return { allowed: false, reason: '对方的主世界已设为仅自己可见' };
+  }
+  if (privacy === 'mutual_friends') {
+    if (!friend) {
+      return { allowed: false, reason: '对方的主世界设为仅共同好友可见，请先添加好友' };
+    }
+    if (getMutualFriendCount(world.owner_id, viewerId) < 1) {
+      return { allowed: false, reason: '对方的主世界设为仅共同好友可见，你们暂无共同好友' };
+    }
+    return { allowed: true, canEdit: true };
   }
   if (privacy === 'friends' && !friend) {
     return { allowed: false, reason: '对方的主世界仅好友可见，请先添加好友' };
