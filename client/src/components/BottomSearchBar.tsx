@@ -3,6 +3,7 @@ import { Globe2, MapPin, Search, UserPlus, Users, X, Sparkles } from 'lucide-rea
 import { api } from '../api/client';
 import type { LocationCandidate, SearchUserResult, World } from '../types';
 import type { MapRegionMode } from './ChinaStarMap';
+import { UserAvatar } from './UserAvatar';
 
 const TYPE_META: Record<LocationCandidate['type'], { label: string; badgeClass: string }> = {
   street: { label: '街道/道路', badgeClass: 'bg-cyan-500/20 text-cyan-200 ring-cyan-400/35' },
@@ -257,12 +258,13 @@ export function BottomSearchBar({
                       className="flex items-center justify-between rounded-xl bg-cosmos-900/50 px-3 py-2"
                     >
                       <div className="flex min-w-0 items-center gap-2.5">
-                        <div
-                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
-                          style={{ background: u.avatarColor }}
-                        >
-                          {u.nickname.slice(0, 1)}
-                        </div>
+                        <UserAvatar
+                          nickname={u.nickname}
+                          avatarColor={u.avatarColor}
+                          avatarUrl={u.avatarUrl}
+                          className="h-8 w-8"
+                          textClassName="text-xs font-bold"
+                        />
                         <div className="min-w-0">
                           <div className="truncate text-xs font-semibold text-white">
                             {u.nickname}{' '}
@@ -311,7 +313,7 @@ export function BottomSearchBar({
       )}
 
       {/* Tencent-Map-Style Floating Search Bar */}
-      <div className="glass-pill pointer-events-auto flex w-full max-w-xl items-center gap-2.5 rounded-full px-4 py-2.5">
+      <div className="glass-pill celestial-transition pointer-events-auto flex w-full max-w-xl items-center gap-2.5 rounded-full px-4 py-2.5 focus-within:border-sky-300/45">
         <Search className="h-5 w-5 shrink-0 text-sky-300" />
         <input
           type="text"

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,
+  ChevronDown,
   Compass,
   Dices,
   Globe2,
@@ -111,6 +112,7 @@ export function App() {
   const [showGeoQuizModal, setShowGeoQuizModal] = useState(false);
   const [showExifBatchModal, setShowExifBatchModal] = useState(false);
   const [showWheelModal, setShowWheelModal] = useState(false);
+  const [showExploreDock, setShowExploreDock] = useState(false);
   const [capsuleModalState, setCapsuleModalState] = useState<{
     open: boolean;
     focusedId?: number | null;
@@ -762,134 +764,209 @@ export function App() {
                   )
                 ))}
 
-              {/* Viral Floating Pills on Map: Replay + Constellation + GeoQuiz + EXIF + Wheel + Capsules */}
+              {/* Collapsible Star-Map Explore Dock (replaces stacked button wall so the starry map stays open and unobstructed) */}
               {activeWorld && !selectedMarker && !isImmersiveMode && (
-                <div className="pointer-events-none fixed left-3 top-[7.8rem] z-20 flex max-h-[50vh] flex-col gap-2 overflow-y-auto pr-1 sm:left-4 sm:top-[7.2rem]">
-                  {markers.length > 0 && (
+                <div className="pointer-events-none fixed left-3 top-[7.8rem] z-20 flex flex-col items-start gap-2 sm:left-5 sm:top-[7.2rem] xl:top-20">
+                  <div className="pointer-events-auto flex items-center gap-1.5">
                     <button
-                      onClick={() => {
-                        setPreviewLocation(null);
-                        setSelectedMarker(null);
-                        setIsReplaying(true);
-                      }}
-                      className="glass-pill pointer-events-auto flex items-center gap-1.5 rounded-full border-sky-300/45 bg-gradient-to-r from-indigo-950/90 to-cosmos-900/90 px-3 py-1.5 text-xs font-semibold text-sky-100 shadow-star transition hover:scale-[1.02] hover:border-amber-300/60 hover:text-amber-100"
-                    >
-                      <Play className="h-4 w-4 fill-amber-300 text-amber-300" />
-                      足迹星轨回放
-                    </button>
-                  )}
-                  {markers.length >= 2 && (
-                    <button
-                      onClick={() => {
-                        setPreviewLocation(null);
-                        setSelectedMarker(null);
-                        setConstellationConfig((prev) => ({
-                          ...prev,
-                          active: true,
-                          name:
-                            prev.name && prev.name !== '星河漫游座'
-                              ? prev.name
-                              : `${(activeWorld.name || '星河').slice(0, 4)}座`,
-                        }));
-                      }}
-                      className="glass-pill pointer-events-auto flex items-center gap-1.5 rounded-full border-indigo-300/50 bg-gradient-to-r from-indigo-950/90 via-purple-950/85 to-cosmos-900/90 px-3 py-1.5 text-xs font-semibold text-indigo-100 shadow-star transition hover:scale-[1.02] hover:border-amber-300/60"
+                      type="button"
+                      onClick={() => setShowExploreDock((v) => !v)}
+                      aria-expanded={showExploreDock}
+                      aria-label="展开或收起星图玩法菜单"
+                      className={`glass-pill celestial-transition flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold ${
+                        showExploreDock
+                          ? 'border-sky-300/55 bg-sky-500/20 text-white'
+                          : 'text-slate-100 hover:border-sky-300/45 hover:text-white'
+                      }`}
                     >
                       <Sparkles className="h-4 w-4 text-amber-300" />
-                      专属星座模式
+                      <span>星图玩法</span>
+                      <ChevronDown
+                        className={`h-3.5 w-3.5 text-slate-300 transition-transform duration-200 ${
+                          showExploreDock ? 'rotate-180 text-sky-200' : ''
+                        }`}
+                      />
                     </button>
-                  )}
-                  {markers.length >= 2 && (
-                    <button
-                      onClick={() => {
-                        setPreviewLocation(null);
-                        setSelectedMarker(null);
-                        setShowGeoQuizModal(true);
-                      }}
-                      className="glass-pill pointer-events-auto flex items-center gap-1.5 rounded-full border-amber-300/50 bg-gradient-to-r from-amber-500/25 via-indigo-950/90 to-cosmos-900/90 px-3 py-1.5 text-xs font-semibold text-amber-100 shadow-gold transition hover:scale-[1.02] hover:border-amber-300"
-                    >
-                      <Compass className="h-4 w-4 text-amber-300" />
-                      猜猜这是哪儿
-                    </button>
-                  )}
-                  {((user && canEditActive) || isGuestMode) && (
-                    <button
-                      onClick={() => {
-                        setPreviewLocation(null);
-                        setSelectedMarker(null);
-                        if (!user) {
-                          setQuickJoinState({
-                            hint: '1 秒取个昵称即可用「相册 EXIF 一键点亮」批量导入你的旅行照片，10 秒生成专属世界星空地图 ✨',
-                            afterAuth: () => setShowExifBatchModal(true),
-                          });
-                        } else {
-                          setShowExifBatchModal(true);
-                        }
-                      }}
-                      className="glass-pill pointer-events-auto flex items-center gap-1.5 rounded-full border-emerald-300/40 bg-gradient-to-r from-emerald-950/85 to-cosmos-900/90 px-3 py-1.5 text-xs font-semibold text-emerald-100 shadow-star transition hover:scale-[1.02] hover:border-emerald-300"
-                    >
-                      <Camera className="h-4 w-4 text-emerald-300" />
-                      相册一键点亮
-                    </button>
-                  )}
-                  <button
-                    onClick={() => {
-                      setPreviewLocation(null);
-                      setSelectedMarker(null);
-                      setShowWheelModal(true);
-                    }}
-                    className="glass-pill pointer-events-auto flex items-center gap-1.5 rounded-full border-sky-300/40 bg-cosmos-900/85 px-3 py-1.5 text-xs font-semibold text-sky-100 transition hover:scale-[1.02] hover:border-sky-300"
-                  >
-                    <Dices className="h-4 w-4 text-sky-300" />
-                    下一站转盘
-                  </button>
-                  <button
-                    onClick={() => {
-                      setPreviewLocation(null);
-                      setSelectedMarker(null);
-                      setCapsuleModalState({ open: true, focusedId: null });
-                    }}
-                    className="glass-pill pointer-events-auto flex items-center gap-1.5 rounded-full border-purple-300/45 bg-purple-950/75 px-3 py-1.5 text-xs font-semibold text-purple-100 transition hover:scale-[1.02] hover:border-purple-300"
-                  >
-                    <Hourglass className="h-4 w-4 text-purple-300" />
-                    时光胶囊{capsules.length > 0 ? ` (${capsules.length})` : ''}
-                  </button>
-                  {showOverlapButton && (
-                    <button
-                      onClick={() => setShowOverlapModal(true)}
-                      className="glass-pill pointer-events-auto flex items-center gap-1.5 rounded-full border-amber-300/40 bg-cosmos-900/85 px-3 py-1.5 text-xs font-semibold text-amber-100 shadow-gold transition hover:scale-[1.02] hover:border-amber-300"
-                    >
-                      <HeartHandshake className="h-3.5 w-3.5 text-amber-300" />
-                      测测足迹重合度
-                    </button>
-                  )}
-                  {showHelpDropStarButton && (
-                    <button
-                      onClick={() => {
-                        if (!user) {
-                          setQuickJoinState({
-                            hint: `1 秒取个昵称加入《${activeWorld.name}》，马上就能在地图上帮 TA 补一颗星 ✨`,
-                            afterAuth: () => {
-                              showToast('✨ 加入成功！点右上角“选点”或下方搜索具体村镇街道即可补一颗星');
-                            },
-                          });
-                        } else {
-                          showToast('✨ 点击右侧“选点”按钮或在下方搜索任意村镇/街道，即可帮 TA 补一颗星！');
-                        }
-                      }}
-                      className="glass-pill pointer-events-auto flex items-center gap-1.5 rounded-full border-sky-300/35 bg-cosmos-900/85 px-3 py-1.5 text-xs font-medium text-sky-100 transition hover:border-sky-300 hover:text-white"
-                    >
-                      <Star className="h-3.5 w-3.5 text-sky-300" />
-                      帮 TA 补一颗星
-                    </button>
-                  )}
-                  {isGuestMode && (
-                    <button
-                      onClick={() => setPosterModal({ city: null })}
-                      className="glass-pill pointer-events-auto flex items-center gap-1.5 rounded-full border-indigo-300/35 bg-cosmos-900/85 px-3 py-1.5 text-xs font-medium text-indigo-100 transition hover:border-indigo-300"
-                    >
-                      <Share2 className="h-3.5 w-3.5 text-indigo-300" />
-                      生成分享海报
-                    </button>
+
+                    {showOverlapButton && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowExploreDock(false);
+                          setShowOverlapModal(true);
+                        }}
+                        className="glass-pill celestial-transition flex items-center gap-1.5 rounded-full border-amber-300/40 px-3 py-2 text-xs font-semibold text-amber-100 hover:border-amber-300/70"
+                      >
+                        <HeartHandshake className="h-3.5 w-3.5 text-amber-300" />
+                        测重合度
+                      </button>
+                    )}
+                  </div>
+
+                  {showExploreDock && (
+                    <div className="glass-panel pointer-events-auto w-60 overflow-hidden rounded-2xl divide-y divide-white/[0.06] sm:w-64">
+                      {markers.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowExploreDock(false);
+                            setPreviewLocation(null);
+                            setSelectedMarker(null);
+                            setIsReplaying(true);
+                          }}
+                          className="celestial-transition flex w-full items-center gap-3 px-3.5 py-2.5 text-left hover:bg-sky-400/10"
+                        >
+                          <Play className="h-4 w-4 shrink-0 fill-amber-300 text-amber-300" />
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-white">足迹星轨回放</div>
+                            <div className="truncate text-[11px] text-slate-400">按时间串联流星轨迹动画</div>
+                          </div>
+                        </button>
+                      )}
+                      {markers.length >= 2 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowExploreDock(false);
+                            setPreviewLocation(null);
+                            setSelectedMarker(null);
+                            setConstellationConfig((prev) => ({
+                              ...prev,
+                              active: true,
+                              name:
+                                prev.name && prev.name !== '星河漫游座'
+                                  ? prev.name
+                                  : `${(activeWorld.name || '星河').slice(0, 4)}座`,
+                            }));
+                          }}
+                          className="celestial-transition flex w-full items-center gap-3 px-3.5 py-2.5 text-left hover:bg-sky-400/10"
+                        >
+                          <Sparkles className="h-4 w-4 shrink-0 text-amber-300" />
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-white">专属星座模式</div>
+                            <div className="truncate text-[11px] text-slate-400">将点亮城市连成专属星图</div>
+                          </div>
+                        </button>
+                      )}
+                      {markers.length >= 2 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowExploreDock(false);
+                            setPreviewLocation(null);
+                            setSelectedMarker(null);
+                            setShowGeoQuizModal(true);
+                          }}
+                          className="celestial-transition flex w-full items-center gap-3 px-3.5 py-2.5 text-left hover:bg-sky-400/10"
+                        >
+                          <Compass className="h-4 w-4 shrink-0 text-sky-300" />
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-white">猜猜这是哪儿</div>
+                            <div className="truncate text-[11px] text-slate-400">看回忆线索竞猜城市坐标</div>
+                          </div>
+                        </button>
+                      )}
+                      {((user && canEditActive) || isGuestMode) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowExploreDock(false);
+                            setPreviewLocation(null);
+                            setSelectedMarker(null);
+                            if (!user) {
+                              setQuickJoinState({
+                                hint: '1 秒取个昵称即可用「相册 EXIF 一键点亮」批量导入你的旅行照片，10 秒生成专属世界星空地图 ✨',
+                                afterAuth: () => setShowExifBatchModal(true),
+                              });
+                            } else {
+                              setShowExifBatchModal(true);
+                            }
+                          }}
+                          className="celestial-transition flex w-full items-center gap-3 px-3.5 py-2.5 text-left hover:bg-sky-400/10"
+                        >
+                          <Camera className="h-4 w-4 shrink-0 text-emerald-300" />
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-white">相册一键点亮</div>
+                            <div className="truncate text-[11px] text-slate-400">自动识别照片坐标批量标点</div>
+                          </div>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowExploreDock(false);
+                          setPreviewLocation(null);
+                          setSelectedMarker(null);
+                          setShowWheelModal(true);
+                        }}
+                        className="celestial-transition flex w-full items-center gap-3 px-3.5 py-2.5 text-left hover:bg-sky-400/10"
+                      >
+                        <Dices className="h-4 w-4 shrink-0 text-sky-300" />
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-white">下一站转盘</div>
+                          <div className="truncate text-[11px] text-slate-400">从想去清单随机抽取目的地</div>
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowExploreDock(false);
+                          setPreviewLocation(null);
+                          setSelectedMarker(null);
+                          setCapsuleModalState({ open: true, focusedId: null });
+                        }}
+                        className="celestial-transition flex w-full items-center gap-3 px-3.5 py-2.5 text-left hover:bg-sky-400/10"
+                      >
+                        <Hourglass className="h-4 w-4 shrink-0 text-violet-300" />
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-white">
+                            时光胶囊{capsules.length > 0 ? ` (${capsules.length})` : ''}
+                          </div>
+                          <div className="truncate text-[11px] text-slate-400">埋下约定日期或心愿解封信</div>
+                        </div>
+                      </button>
+                      {showHelpDropStarButton && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowExploreDock(false);
+                            if (!user) {
+                              setQuickJoinState({
+                                hint: `1 秒取个昵称加入《${activeWorld.name}》，马上就能在地图上帮 TA 补一颗星 ✨`,
+                                afterAuth: () => {
+                                  showToast('✨ 加入成功！点右上角“选点”或下方搜索具体村镇街道即可补一颗星');
+                                },
+                              });
+                            } else {
+                              showToast('✨ 点击右侧“选点”按钮或在下方搜索任意村镇/街道，即可帮 TA 补一颗星！');
+                            }
+                          }}
+                          className="celestial-transition flex w-full items-center gap-3 px-3.5 py-2.5 text-left hover:bg-sky-400/10"
+                        >
+                          <Star className="h-4 w-4 shrink-0 text-amber-300" />
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-white">帮 TA 补一颗星</div>
+                            <div className="truncate text-[11px] text-slate-400">在地图上为好友点亮共同回忆</div>
+                          </div>
+                        </button>
+                      )}
+                      {isGuestMode && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowExploreDock(false);
+                            setPosterModal({ city: null });
+                          }}
+                          className="celestial-transition flex w-full items-center gap-3 px-3.5 py-2.5 text-left hover:bg-sky-400/10"
+                        >
+                          <Share2 className="h-4 w-4 shrink-0 text-indigo-300" />
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-white">生成分享海报</div>
+                            <div className="truncate text-[11px] text-slate-400">保存星图明信片分享给好友</div>
+                          </div>
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
               )}
@@ -1242,7 +1319,7 @@ export function App() {
 
       {/* Global Starry Toast */}
       {toast && (
-        <div className="pointer-events-none fixed left-1/2 top-16 z-[60] -translate-x-1/2 rounded-full border border-sky-300/35 bg-cosmos-900/95 px-4 py-2 text-xs font-medium text-sky-100 shadow-star backdrop-blur-md">
+        <div className="pointer-events-none fixed left-1/2 top-[7.5rem] z-[90] max-w-[90vw] -translate-x-1/2 rounded-full border border-sky-300/35 bg-[#071128]/95 px-4 py-2 text-center text-xs font-medium text-sky-100 shadow-star backdrop-blur-md sm:top-[6.8rem]">
           {toast}
         </div>
       )}

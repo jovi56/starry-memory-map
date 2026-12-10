@@ -280,9 +280,9 @@ export function TopWorldSwitcher({
                 setDropdownOpen(false);
                 if (myMainWorld) onSelectWorld(myMainWorld);
               }}
-              className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition sm:px-4 sm:text-sm ${
+              className={`celestial-transition flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold sm:px-4 sm:text-sm ${
                 isMainTab && !isVisitingOtherMain
-                  ? 'bg-gradient-to-r from-sky-500/40 to-indigo-500/40 text-white ring-1 ring-sky-300/50 shadow-star'
+                  ? 'bg-sky-500/30 text-white ring-1 ring-sky-300/45'
                   : 'text-slate-300 hover:text-white'
               }`}
             >
@@ -292,9 +292,9 @@ export function TopWorldSwitcher({
 
             <button
               onClick={() => setDropdownOpen((v) => !v)}
-              className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition sm:px-4 sm:text-sm ${
+              className={`celestial-transition flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold sm:px-4 sm:text-sm ${
                 !isMainTab
-                  ? 'bg-gradient-to-r from-amber-500/35 to-indigo-500/40 text-amber-100 ring-1 ring-amber-300/50 shadow-gold'
+                  ? 'bg-amber-400/20 text-amber-100 ring-1 ring-amber-300/45'
                   : 'text-slate-300 hover:text-white'
               }`}
             >
@@ -302,7 +302,7 @@ export function TopWorldSwitcher({
               <span className="max-w-[110px] truncate sm:max-w-[160px]">
                 {!isMainTab && activeWorld ? activeWorld.name : '自定义世界'}
               </span>
-              <ChevronDown className={`h-4 w-4 transition ${dropdownOpen ? 'rotate-180' : ''}`} />
+              <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${dropdownOpen ? 'rotate-180' : ''}`} />
             </button>
 
             {/* Dropdown Menu for Custom Worlds */}
@@ -452,9 +452,9 @@ export function TopWorldSwitcher({
             <button
               type="button"
               onClick={() => onChangeMapRegion('china')}
-              className={`flex items-center gap-1 rounded-full px-2.5 py-1 font-semibold transition ${
+              className={`celestial-transition flex items-center gap-1 rounded-full px-3 py-1 font-semibold ${
                 mapRegion === 'china'
-                  ? 'bg-gradient-to-r from-sky-500/45 to-indigo-500/45 text-white ring-1 ring-sky-300/55 shadow-star'
+                  ? 'bg-sky-500/30 text-white ring-1 ring-sky-300/45'
                   : 'text-slate-300 hover:text-white'
               }`}
             >
@@ -464,9 +464,9 @@ export function TopWorldSwitcher({
             <button
               type="button"
               onClick={() => onChangeMapRegion('world')}
-              className={`flex items-center gap-1 rounded-full px-2.5 py-1 font-semibold transition ${
+              className={`celestial-transition flex items-center gap-1 rounded-full px-3 py-1 font-semibold ${
                 mapRegion === 'world'
-                  ? 'bg-gradient-to-r from-amber-500/40 to-sky-500/45 text-amber-100 ring-1 ring-amber-300/55 shadow-gold'
+                  ? 'bg-amber-400/20 text-amber-100 ring-1 ring-amber-300/45'
                   : 'text-slate-300 hover:text-white'
               }`}
             >
@@ -481,27 +481,28 @@ export function TopWorldSwitcher({
                 <span>正在浏览 {activeWorld.owner?.nickname} 的主世界</span>
                 <button
                   onClick={() => myMainWorld && onSelectWorld(myMainWorld)}
-                  className="flex items-center gap-1 rounded-full bg-sky-500/30 px-2 py-0.5 text-[11px] text-white hover:bg-sky-500/50"
+                  className="celestial-transition flex items-center gap-1 rounded-full bg-sky-500/30 px-2.5 py-0.5 text-[11px] text-white hover:bg-sky-500/50"
                 >
                   <ArrowLeft className="h-3 w-3" />
                   返回我的主世界
                 </button>
               </div>
             ) : (
-              <div className="flex items-center gap-2 rounded-full bg-cosmos-950/65 px-3 py-1 text-[11px] text-slate-300 ring-1 ring-sky-400/15 backdrop-blur-md">
+              <div className="flex items-center gap-2 rounded-full bg-[#060d20]/75 px-3 py-1 text-xs text-slate-300 ring-1 ring-white/[0.08] backdrop-blur-md tabular-nums">
                 <span className="flex items-center gap-1">
                   <Sparkles className="h-3 w-3 text-amber-300" />
-                  已点亮 <strong className="text-amber-200">{activeWorld.litCities}</strong> 城 /{' '}
-                  {activeWorld.visitedCount} 处
+                  点亮 <strong className="font-semibold text-amber-200">{activeWorld.litCities}</strong> 城
                 </span>
-                <span className="text-slate-600">|</span>
+                <span className="text-slate-600">·</span>
+                <span>{activeWorld.visitedCount} 处</span>
+                <span className="text-slate-600">·</span>
                 <span>想去 {activeWorld.wishlistCount}</span>
                 {activeWorld.type === 'custom' && (
                   <>
-                    <span className="hidden text-slate-600 sm:inline">|</span>
+                    <span className="hidden text-slate-600 sm:inline">·</span>
                     <span className="hidden items-center gap-1 text-sky-300 sm:flex">
                       <Users className="h-3 w-3" />
-                      {activeWorld.memberCount}人共建
+                      {activeWorld.memberCount}人
                     </span>
                   </>
                 )}

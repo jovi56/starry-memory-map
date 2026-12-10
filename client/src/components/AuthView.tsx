@@ -141,30 +141,30 @@ export function AuthView({ onSuccess }: AuthViewProps) {
 
   return (
     <div className="relative z-10 flex h-full w-full items-center justify-center overflow-y-auto p-4">
-      <div className="glass-panel w-full max-w-md rounded-3xl p-6 sm:p-8">
+      <div className="glass-panel w-full max-w-md rounded-[28px] p-6 sm:p-8">
         <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-400/30 via-indigo-500/30 to-amber-300/20 ring-1 ring-sky-300/40 shadow-star">
-            <Sparkles className="h-7 w-7 text-amber-300" />
+          <div className="mx-auto mb-3.5 flex h-12 w-12 items-center justify-center rounded-2xl bg-sky-500/15 ring-1 ring-sky-300/35">
+            <Sparkles className="h-6 w-6 text-amber-300" />
           </div>
-          <h1 className="bg-gradient-to-r from-sky-200 via-white to-amber-200 bg-clip-text text-2xl font-bold tracking-wide text-transparent">
+          <h1 className="text-2xl font-bold tracking-tight text-white">
             星屿记忆地图
           </h1>
-          <p className="mt-1.5 text-xs text-slate-300/85">
-            多世界隔离 · 星空点亮足迹 · 与好友共建专属全球旅行记忆
+          <p className="mt-1.5 text-sm text-slate-300/85">
+            多世界隔离记忆，与好友一起点亮专属旅行星图
           </p>
         </div>
 
         {/* Mode Tabs */}
-        <div className="mb-5 grid grid-cols-2 rounded-2xl bg-cosmos-950/70 p-1 ring-1 ring-sky-400/15">
+        <div className="mb-5 grid grid-cols-2 rounded-2xl bg-[#050b1c]/80 p-1 ring-1 ring-white/[0.08]">
           <button
             type="button"
             onClick={() => {
               setMode('login');
               setError('');
             }}
-            className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-sm font-medium transition ${
+            className={`celestial-transition flex items-center justify-center gap-1.5 rounded-xl py-2 text-sm font-medium ${
               mode === 'login'
-                ? 'bg-sky-500/25 text-sky-100 ring-1 ring-sky-400/40'
+                ? 'bg-sky-500/25 text-white ring-1 ring-sky-300/40'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
@@ -177,9 +177,9 @@ export function AuthView({ onSuccess }: AuthViewProps) {
               setMode('register');
               setError('');
             }}
-            className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-sm font-medium transition ${
+            className={`celestial-transition flex items-center justify-center gap-1.5 rounded-xl py-2 text-sm font-medium ${
               mode === 'register'
-                ? 'bg-indigo-500/30 text-indigo-100 ring-1 ring-indigo-400/40'
+                ? 'bg-sky-500/25 text-white ring-1 ring-sky-300/40'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
@@ -273,32 +273,28 @@ export function AuthView({ onSuccess }: AuthViewProps) {
         </form>
 
         {/* Demo Quick Login */}
-        <div className="mt-6 border-t border-sky-300/15 pt-4">
-          <div className="mb-2.5 flex items-center justify-between text-[11px] text-slate-400">
-            <span className="flex items-center gap-1">
-              <ShieldCheck className="h-3.5 w-3.5 text-sky-400" />
-              一键体验内置演示账号（密码均为 123456）
-            </span>
+        <div className="mt-6 border-t border-white/[0.08] pt-4">
+          <div className="mb-2 flex items-center gap-1.5 text-xs text-slate-400">
+            <ShieldCheck className="h-3.5 w-3.5 text-sky-400" />
+            一键体验演示账号（密码均为 123456）
           </div>
-          <div className="space-y-2">
+          <div className="divide-y divide-white/[0.06] overflow-hidden rounded-2xl bg-[#050b1c]/65 ring-1 ring-white/[0.07]">
             {DEMO_ACCOUNTS.map((d) => (
               <button
                 key={d.uid}
                 type="button"
                 disabled={loading}
                 onClick={() => quickLogin(d.account)}
-                className="flex w-full items-center justify-between rounded-xl border border-sky-400/15 bg-cosmos-900/65 px-3 py-2 text-left transition hover:border-sky-400/45 hover:bg-cosmos-800/75"
+                className="celestial-transition flex w-full items-center justify-between px-3.5 py-2.5 text-left hover:bg-sky-400/10"
               >
-                <div>
-                  <div className="text-xs font-medium text-sky-100">
-                    {d.label}{' '}
-                    <span className="ml-1 rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] text-sky-300">
-                      UID {d.uid}
-                    </span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-slate-100">
+                    <span>{d.label}</span>
+                    <span className="font-normal text-sky-300/90 tabular-nums">UID {d.uid}</span>
                   </div>
-                  <div className="mt-0.5 text-[11px] text-slate-400">{d.desc}</div>
+                  <div className="mt-0.5 truncate text-xs text-slate-400">{d.desc}</div>
                 </div>
-                <span className="text-xs font-medium text-sky-300">进入 →</span>
+                <span className="ml-2 shrink-0 text-xs font-medium text-sky-300">进入 →</span>
               </button>
             ))}
           </div>

@@ -3,9 +3,24 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --cosmos-bg-deep: #040814;
+    --cosmos-bg-mid: #081229;
+    --cosmos-surface: rgba(9, 18, 40, 0.82);
+    --cosmos-surface-strong: rgba(7, 14, 32, 0.92);
+    --cosmos-border: rgba(148, 197, 255, 0.15);
+    --cosmos-border-strong: rgba(148, 197, 255, 0.28);
+    --cosmos-star-gold: #f5c563;
+    --cosmos-ice-blue: #60c5ff;
+    --cosmos-text: #f1f5f9;
+    --cosmos-muted: #94a3b8;
+    --ease-celestial: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
   html {
     font-size: 17px;
     -webkit-text-size-adjust: 100%;
+    font-variant-numeric: tabular-nums;
   }
 
   @media (min-width: 640px) {
@@ -71,21 +86,30 @@
   line-height: 1.4 !important;
 }
 
-/* Starry glassmorphism cards */
+/* Observatory midnight glassmorphism surfaces */
 .glass-panel {
-  background: linear-gradient(145deg, rgba(11, 22, 51, 0.84), rgba(6, 12, 31, 0.92));
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border: 1px solid rgba(125, 211, 252, 0.16);
-  box-shadow: 0 12px 36px rgba(2, 6, 23, 0.65), inset 0 1px 0 rgba(186, 230, 253, 0.1);
+  background: linear-gradient(155deg, rgba(10, 20, 44, 0.88), rgba(5, 11, 26, 0.94));
+  backdrop-filter: blur(20px) saturate(135%);
+  -webkit-backdrop-filter: blur(20px) saturate(135%);
+  border: 1px solid var(--cosmos-border);
+  box-shadow: 0 16px 42px rgba(2, 6, 20, 0.68), inset 0 1px 0 rgba(219, 234, 254, 0.09);
 }
 
 .glass-pill {
-  background: rgba(9, 19, 44, 0.82);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(125, 211, 252, 0.2);
-  box-shadow: 0 6px 20px rgba(2, 6, 23, 0.5);
+  background: rgba(7, 15, 34, 0.82);
+  backdrop-filter: blur(16px) saturate(130%);
+  -webkit-backdrop-filter: blur(16px) saturate(130%);
+  border: 1px solid var(--cosmos-border);
+  box-shadow: 0 8px 24px rgba(2, 6, 20, 0.48), inset 0 1px 0 rgba(219, 234, 254, 0.08);
+}
+
+.celestial-transition {
+  transition:
+    background-color 180ms var(--ease-celestial),
+    border-color 180ms var(--ease-celestial),
+    color 180ms var(--ease-celestial),
+    transform 180ms var(--ease-celestial),
+    opacity 180ms var(--ease-celestial);
 }
 
 @keyframes pulseRing {
@@ -230,41 +254,83 @@
   position: absolute;
   bottom: calc(100% + 5px);
   white-space: nowrap;
-  max-width: 172px;
+  max-width: 156px;
   overflow: hidden;
   text-overflow: ellipsis;
-  padding: 3px 9px;
+  padding: 2px 9px;
   border-radius: 9999px;
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 1.35;
   font-weight: 600;
+  letter-spacing: 0.01em;
   pointer-events: none;
-  backdrop-filter: blur(8px);
-  box-shadow: 0 2px 10px rgba(2, 6, 23, 0.72);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 4px 14px rgba(2, 6, 20, 0.68);
+  transition: opacity 160ms var(--ease-celestial), transform 160ms var(--ease-celestial);
+}
+
+.star-marker-label.hover-only {
+  opacity: 0;
+  transform: translateY(3px) scale(0.95);
+}
+
+.star-marker-wrap:hover .star-marker-label.hover-only {
+  opacity: 1;
+  transform: translateY(0) scale(1);
 }
 
 .star-marker-label.visited {
-  background: rgba(12, 22, 48, 0.86);
+  background: rgba(9, 17, 38, 0.84);
   color: #fef3c7;
-  border: 1px solid rgba(252, 211, 77, 0.45);
+  border: 1px solid rgba(245, 197, 99, 0.42);
 }
 
 .star-marker-label.wishlist {
-  background: rgba(10, 22, 48, 0.86);
+  background: rgba(8, 18, 40, 0.84);
   color: #bae6fd;
-  border: 1px solid rgba(56, 189, 248, 0.45);
+  border: 1px solid rgba(96, 197, 255, 0.42);
 }
 
 .star-marker-label.selected {
+  opacity: 1;
   font-weight: 700;
   transform: scale(1.06);
-  border-color: rgba(255, 255, 255, 0.8);
+  border-color: rgba(255, 255, 255, 0.85);
+}
+
+/* Additive celestial blending in starry mode prevents adjacent city halos from washing out each other */
+.map-theme-starry .leaflet-cityGlowPane-pane {
+  mix-blend-mode: screen;
 }
 
 .city-glow-orb {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   border-radius: 9999px;
   pointer-events: none;
   transform: translate(-50%, -50%);
+}
+
+.city-glow-ring {
+  display: block;
+  border-radius: 9999px;
+  border: 1px solid rgba(254, 240, 138, 0.34);
+  box-shadow: 0 0 10px rgba(251, 191, 36, 0.25);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse-ring,
+  .animate-twinkle,
+  .replay-nova-ring {
+    animation: none !important;
+  }
+  .celestial-transition,
+  .star-marker-label {
+    transition: none !important;
+  }
 }
 
 @keyframes replayCardIn {

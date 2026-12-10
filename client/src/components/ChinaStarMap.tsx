@@ -480,34 +480,80 @@ export function ChinaStarMap({
     map.flyTo([lat, lng], targetZoom, { duration: 0.9 });
   }, [focusTarget, activeCoordSys, mapRegion]);
 
-  // 4. Render City Starlight Glow layer (only visited cities contribute brightness)
+  // 4. Render City Starlight Glow layer (zoom-calibrated + neighbor-density dampened so adjacent cities never occlude each other)
   useEffect(() => {
     const layer = glowLayerRef.current;
-    if (!layer) return;
+    const map = mapRef.current;
+    if (!layer || !map) return;
     layer.clearLayers();
-    if (filter === 'wishlist') return;
+    if (filter === 'wishlist' || cityGlow.length === 0) return;
 
-    // At street level (z >= 14), soften the nebula so road/village labels stay ultra legible
-    const zoomOpacityFactor = zoom >= 15 ? 0.25 : zoom >= 12 ? 0.48 : zoom >= 9 ? 0.72 : 1;
-    const zoomSizeFactor = zoom >= 12 ? 1.15 : zoom >= 8 ? 1.05 : 1;
-
-    for (const c of cityGlow) {
+    // Project cities to screen pixels so we can dampen halo size where neighboring cities sit close together
+    const projected = cityGlow.map((c) => {
       const [lat, lng] = toDisplayLatLng(c.lng, c.lat, activeCoordSys);
-      const diameter = Math.round((56 + c.brightness * 28) * zoomSizeFactor);
-      const opacity = Number(((0.42 + c.brightness * 0.1) * zoomOpacityFactor).toFixed(2));
+      const pt = map.latLngToContainerPoint([lat, lng]);
+      return { city: c, lat, lng, x: pt.x, y: pt.y };
+    });
+
+    // Zoom-adaptive base radius & opacity: crisp astronomical pinpoints at global/national scale, subtle whisper at street level
+    const zoomProfile =
+      zoom <= 3
+        ? { base: 20, step: 4.5, maxD: 42, opScale: 0.72 }
+        : zoom <= 5
+          ? { base: 26, step: 7.5, maxD: 64, opScale: 0.78 }
+          : zoom <= 8
+            ? { base: 34, step: 9.5, maxD: 82, opScale: 0.72 }
+            : zoom <= 11
+              ? { base: 42, step: 11, maxD: 94, opScale: 0.56 }
+              : zoom <= 14
+                ? { base: 46, step: 11, maxD: 100, opScale: 0.34 }
+                : { base: 48, step: 10, maxD: 98, opScale: 0.2 };
+
+    for (let i = 0; i < projected.length; i++) {
+      const curr = projected[i];
+      const c = curr.city;
+
+      // Measure pixel distance to nearest other lit city to prevent muddy overlapping blobs
+      let nearestDist = Infinity;
+      for (let j = 0; j < projected.length; j++) {
+        if (i === j) continue;
+        const d = Math.hypot(curr.x - projected[j].x, curr.y - projected[j].y);
+        if (d < nearestDist) nearestDist = d;
+      }
+
+      const b = Math.max(1, Math.min(5, c.brightness));
+      const idealDiameter = Math.min(zoomProfile.maxD, zoomProfile.base + b * zoomProfile.step);
+      // Cap diameter cleanly relative to neighbor spacing so adjacent cities stay distinctly separated
+      const densityCap =
+        nearestDist < Infinity ? Math.max(22, Math.min(idealDiameter, nearestDist * 0.88)) : idealDiameter;
+      const diameter = Math.round(densityCap);
+
+      // Keep opacity restrained so map coastlines, city names, and adjacent halos stay crystal clear
+      const densityFade = nearestDist < 42 ? 0.76 : nearestDist < 70 ? 0.88 : 1;
+      const baseOpacity = (0.34 + b * 0.085) * zoomProfile.opScale * densityFade;
+      const opacity = Number(Math.min(0.68, Math.max(0.14, baseOpacity)).toFixed(2));
+
+      // Express higher brightness via warmer core radiance + delicate inner star-ring rather than bloated radius
       const gradient =
-        c.brightness >= 3
-          ? 'radial-gradient(circle, rgba(255,251,235,0.92) 0%, rgba(252,211,77,0.58) 28%, rgba(56,189,248,0.22) 64%, rgba(56,189,248,0) 100%)'
-          : 'radial-gradient(circle, rgba(253,230,138,0.75) 0%, rgba(245,158,11,0.3) 45%, rgba(245,158,11,0) 100%)';
+        b >= 4
+          ? 'radial-gradient(circle, rgba(255,252,235,0.88) 0%, rgba(252,211,77,0.52) 24%, rgba(56,189,248,0.16) 54%, rgba(56,189,248,0) 76%)'
+          : b >= 2
+            ? 'radial-gradient(circle, rgba(254,243,199,0.78) 0%, rgba(251,191,36,0.36) 28%, rgba(56,189,248,0.1) 56%, rgba(56,189,248,0) 76%)'
+            : 'radial-gradient(circle, rgba(253,230,138,0.68) 0%, rgba(245,158,11,0.22) 34%, rgba(245,158,11,0) 72%)';
+
+      const ringHtml =
+        b >= 3 && diameter >= 36 && zoom <= 11
+          ? `<span class="city-glow-ring" style="width:${Math.round(diameter * 0.56)}px;height:${Math.round(diameter * 0.56)}px;"></span>`
+          : '';
 
       const icon = L.divIcon({
         className: 'leaflet-div-icon',
-        html: `<div class="city-glow-orb" style="width:${diameter}px;height:${diameter}px;background:${gradient};opacity:${opacity};"></div>`,
+        html: `<div class="city-glow-orb" style="width:${diameter}px;height:${diameter}px;background:${gradient};opacity:${opacity};">${ringHtml}</div>`,
         iconSize: [0, 0],
         iconAnchor: [0, 0],
       });
 
-      L.marker([lat, lng], {
+      L.marker([curr.lat, curr.lng], {
         icon,
         pane: 'cityGlowPane',
         interactive: false,
@@ -516,49 +562,85 @@ export function ChinaStarMap({
     }
   }, [cityGlow, filter, zoom, activeCoordSys]);
 
-  // 5. Render Individual Spot Markers (Visited = warm golden star; Wishlist = icy-blue pin)
+  // 5. Render Individual Spot Markers with Smart Screen-Space Label Collision Avoidance
   useEffect(() => {
     const layer = markerLayerRef.current;
-    if (!layer) return;
+    const map = mapRef.current;
+    if (!layer || !map) return;
     layer.clearLayers();
 
-    const showLabels = zoom >= 7 || visibleMarkers.length <= 16;
+    // Sort by visual priority so selected & rich visited cities win label placement when dense
+    const prioritized = [...visibleMarkers].sort((a, b) => {
+      if (a.id === selectedMarkerId) return -1;
+      if (b.id === selectedMarkerId) return 1;
+      if (a.status !== b.status) return a.status === 'visited' ? -1 : 1;
+      return (b.memoryCount || 0) - (a.memoryCount || 0);
+    });
+
+    // Track occupied label rectangles in screen space to guarantee zero overlapping pills
+    const placedBoxes: { left: number; right: number; top: number; bottom: number }[] = [];
+    const labelVisibleIds = new Set<number>();
+    const padX = zoom <= 5 ? 8 : 5;
+    const padY = zoom <= 5 ? 6 : 4;
+
+    for (const m of prioritized) {
+      const [lat, lng] = toDisplayLatLng(m.lng, m.lat, activeCoordSys);
+      const pt = map.latLngToContainerPoint([lat, lng]);
+      const rawText = m.town || m.city.replace(/市|地区|自治州/g, '');
+      const estW = Math.min(156, Math.max(44, rawText.length * 13 + 22));
+      const estH = 26;
+      const box = {
+        left: pt.x - estW / 2 - padX,
+        right: pt.x + estW / 2 + padX,
+        top: pt.y - 14 - estH - padY,
+        bottom: pt.y - 10 + padY,
+      };
+
+      const isSelected = m.id === selectedMarkerId;
+      const collides = placedBoxes.some(
+        (b) => !(box.right < b.left || box.left > b.right || box.bottom < b.top || box.top > b.bottom)
+      );
+
+      if (isSelected || !collides) {
+        labelVisibleIds.add(m.id);
+        placedBoxes.push(box);
+      }
+    }
 
     for (const m of visibleMarkers) {
       const [lat, lng] = toDisplayLatLng(m.lng, m.lat, activeCoordSys);
       const isSelected = m.id === selectedMarkerId;
       const isVisited = m.status === 'visited';
       const shortLabel = escapeHtml(m.town || m.city.replace(/市|地区|自治州/g, ''));
+      const showLabelAtRest = labelVisibleIds.has(m.id) || isSelected;
 
-      const labelHtml =
-        showLabels || isSelected
-          ? `<div class="star-marker-label ${isVisited ? 'visited' : 'wishlist'} ${
-              isSelected ? 'selected' : ''
-            }">${shortLabel}</div>`
-          : '';
+      // Hidden-at-rest labels smoothly reveal on pointer hover so zero information is lost
+      const labelHtml = `<div class="star-marker-label ${isVisited ? 'visited' : 'wishlist'} ${
+        isSelected ? 'selected' : ''
+      } ${showLabelAtRest ? '' : 'hover-only'}">${shortLabel}</div>`;
 
       const coreHtml = isVisited
         ? `
-          <div style="position:relative;width:${isSelected ? 26 : 20}px;height:${isSelected ? 26 : 20}px;display:flex;align-items:center;justify-content:center;">
-            <span style="position:absolute;inset:-6px;border-radius:9999px;background:rgba(252,211,77,${
-              isSelected ? 0.38 : 0.24
+          <div style="position:relative;width:${isSelected ? 24 : 18}px;height:${isSelected ? 24 : 18}px;display:flex;align-items:center;justify-content:center;">
+            <span style="position:absolute;inset:-4px;border-radius:9999px;background:rgba(252,211,77,${
+              isSelected ? 0.34 : 0.18
             });${isSelected ? 'animation:pulseRing 2.2s infinite;' : ''}"></span>
-            <span style="position:relative;width:${isSelected ? 14 : 11}px;height:${
-              isSelected ? 14 : 11
+            <span style="position:relative;width:${isSelected ? 12 : 9}px;height:${
+              isSelected ? 12 : 9
             }px;border-radius:9999px;background:${
               isSelected ? '#ffffff' : '#fde047'
-            };border:2px solid #fffbeb;box-shadow:0 0 14px rgba(251,191,36,0.95),0 0 4px #ffffff;"></span>
+            };border:1.75px solid #fffbeb;box-shadow:0 0 10px rgba(251,191,36,0.9),0 0 3px #ffffff;"></span>
           </div>`
         : `
-          <div style="position:relative;width:${isSelected ? 24 : 18}px;height:${isSelected ? 24 : 18}px;display:flex;align-items:center;justify-content:center;">
-            <span style="position:absolute;inset:-5px;border-radius:9999px;border:1.5px dashed rgba(56,189,248,0.85);${
+          <div style="position:relative;width:${isSelected ? 22 : 16}px;height:${isSelected ? 22 : 16}px;display:flex;align-items:center;justify-content:center;">
+            <span style="position:absolute;inset:-4px;border-radius:9999px;border:1.5px dashed rgba(96,197,255,0.8);${
               isSelected ? 'animation:pulseRing 2.2s infinite;' : ''
             }"></span>
-            <span style="position:relative;width:${isSelected ? 13 : 10}px;height:${
-              isSelected ? 13 : 10
+            <span style="position:relative;width:${isSelected ? 11 : 8}px;height:${
+              isSelected ? 11 : 8
             }px;border-radius:9999px;background:${
-              isSelected ? '#e0f2fe' : '#0ea5e9'
-            };border:2px solid #bae6fd;box-shadow:0 0 12px rgba(56,189,248,0.9);"></span>
+              isSelected ? '#e0f2fe' : '#38bdf8'
+            };border:1.75px solid #e0f2fe;box-shadow:0 0 10px rgba(56,189,248,0.85);"></span>
           </div>`;
 
       const icon = L.divIcon({
@@ -570,7 +652,7 @@ export function ChinaStarMap({
 
       const lm = L.marker([lat, lng], {
         icon,
-        zIndexOffset: isSelected ? 1000 : isVisited ? 300 : 200,
+        zIndexOffset: isSelected ? 1000 : showLabelAtRest ? (isVisited ? 380 : 260) : isVisited ? 300 : 200,
       });
 
       lm.on('click', (evt) => {
