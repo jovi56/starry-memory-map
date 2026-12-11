@@ -1499,7 +1499,7 @@ export function App() {
 
       {/* Global Starry Toast */}
       {toast && (
-        <div className="pointer-events-none fixed left-1/2 top-[7.5rem] z-[90] max-w-[90vw] -translate-x-1/2 rounded-full border border-sky-300/35 bg-[#071128]/95 px-4 py-2 text-center text-xs font-medium text-sky-100 shadow-star backdrop-blur-md sm:top-[6.8rem]">
+        <div className="pointer-events-none fixed left-1/2 top-[7.5rem] z-[90] max-w-[90vw] -translate-x-1/2 rounded-full border border-sky-300/35 bg-cosmos-900/95 px-4 py-2 text-center text-xs font-medium text-sky-100 shadow-star backdrop-blur-md sm:top-[6.8rem]">
           {toast}
         </div>
       )}

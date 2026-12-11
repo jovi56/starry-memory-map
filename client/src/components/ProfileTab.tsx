@@ -410,9 +410,9 @@ export function ProfileTab({
       {/* ===== Top Social Profile Banner (Reference Layout) ===== */}
       <div className="relative overflow-hidden sm:mt-4 sm:rounded-[32px] sm:border sm:border-sky-300/15">
         {/* Starry Cover Background */}
-        <div className="relative px-4 pb-5 pt-4 sm:px-6 sm:pt-5" style={heroCoverStyle}>
+        <div className="theme-poster-dark relative px-4 pb-5 pt-4 sm:px-6 sm:pt-5" style={heroCoverStyle}>
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(#ffffff_1px,transparent_1px)] opacity-20 [background-size:20px_20px]" />
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#050b1c] via-[#050b1c]/75 to-transparent" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/55 via-black/25 to-transparent" />
 
           {/* Top Bar: Left Three-Line Menu | Right Edit Profile & Share Card */}
           <div className="relative z-10 flex items-center justify-between gap-2">
@@ -580,8 +580,8 @@ export function ProfileTab({
           </div>
         </div>
 
-        {/* Lower Dark Starry Panel Section */}
-        <div className="space-y-3 bg-[#050b1c]/90 px-4 pb-5 pt-2 sm:px-6">
+        {/* Lower Profile Panel Section */}
+        <div className="space-y-3 bg-cosmos-950/90 px-4 pb-5 pt-2 sm:px-6">
           {/* 2-Column Pill Stats Row (Reference: "我添加的 0" | "添加我的 0") */}
           <div className="grid grid-cols-2 gap-2.5">
             <div className="flex items-center justify-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.04] px-4 py-2.5 text-xs">
@@ -649,19 +649,19 @@ export function ProfileTab({
             </div>
 
             <div className="mt-3 grid grid-cols-3 gap-2.5">
-              <div className="flex flex-col justify-between rounded-2xl border border-white/[0.07] bg-[#0a1328]/80 p-3">
+              <div className="flex flex-col justify-between rounded-2xl border border-white/[0.07] bg-cosmos-900/85 p-3">
                 <div className="text-xl font-bold text-amber-300">{stats.litCities}</div>
                 <div className="mt-2 text-xs font-medium text-slate-200">
                   <span className="mr-1 text-sky-400">/</span>点亮城市
                 </div>
               </div>
-              <div className="flex flex-col justify-between rounded-2xl border border-white/[0.07] bg-[#0a1328]/80 p-3">
+              <div className="flex flex-col justify-between rounded-2xl border border-white/[0.07] bg-cosmos-900/85 p-3">
                 <div className="text-xl font-bold text-indigo-300">{stats.wishlistCount}</div>
                 <div className="mt-2 text-xs font-medium text-slate-200">
                   <span className="mr-1 text-sky-400">/</span>想去心愿
                 </div>
               </div>
-              <div className="flex flex-col justify-between rounded-2xl border border-white/[0.07] bg-[#0a1328]/80 p-3">
+              <div className="flex flex-col justify-between rounded-2xl border border-white/[0.07] bg-cosmos-900/85 p-3">
                 <div className="text-xl font-bold text-emerald-300">{stats.customWorldCount}</div>
                 <div className="mt-2 text-xs font-medium text-slate-200">
                   <span className="mr-1 text-sky-400">/</span>共建世界

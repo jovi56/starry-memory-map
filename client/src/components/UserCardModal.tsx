@@ -136,7 +136,7 @@ export function UserCardModal({ user, stats, onClose, onToast }: UserCardModalPr
         {/* Renderable Business Card Canvas */}
         <div
           ref={cardRef}
-          className="relative overflow-hidden rounded-[28px] border border-sky-300/25 bg-[#060e24] shadow-[0_24px_64px_rgba(2,6,23,0.85)]"
+          className="theme-poster-dark relative overflow-hidden rounded-[28px] border border-sky-300/25 bg-[#060e24] shadow-[0_24px_64px_rgba(2,6,23,0.85)]"
         >
           {/* Starry Cover Banner */}
           <div className="relative h-28 w-full overflow-hidden" style={coverStyle}>

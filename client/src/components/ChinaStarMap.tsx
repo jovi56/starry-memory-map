@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {
@@ -7,6 +8,7 @@ import {
   Layers,
   MapPinPlus,
   Minus,
+  Palette,
   Plus,
   Sparkles,
   Star,
@@ -23,6 +25,8 @@ import type {
 } from '../types';
 import { gcj02ToWgs84, outOfChina, wgs84ToGcj02 } from '../utils/coordTransform';
 import { buildMarkerIconSvgString, hexToRgba, resolveUserBadge } from '../utils/userBadge';
+import { useAppTheme } from '../utils/theme';
+import { ThemeSwitcher, getThemeToastMessage } from './ThemeSwitcher';
 
 export type MapRegionMode = 'china' | 'world';
 type MapStyleId = 'starry' | 'standard' | 'satellite';
@@ -225,8 +229,10 @@ export function ChinaStarMap({
   onMapPickLocation,
   onLocateToast,
 }: ChinaStarMapProps) {
+  const { theme } = useAppTheme();
   const [mapStyle, setMapStyle] = useState<MapStyleId>('starry');
   const [layerMenuOpen, setLayerMenuOpen] = useState(false);
+  const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const [filter, setFilter] = useState<'all' | MarkerStatus>('all');
   const [pickMode, setPickMode] = useState(false);
   const [locating, setLocating] = useState(false);
@@ -258,7 +264,18 @@ export function ChinaStarMap({
   const onMapPickLocationRef = useRef(onMapPickLocation);
   const onSelectMarkerRef = useRef(onSelectMarker);
 
-  const styleOptions = mapRegion === 'china' ? CHINA_STYLES : WORLD_STYLES;
+  const styleOptions = useMemo<MapStyleMeta[]>(() => {
+    const base = mapRegion === 'china' ? CHINA_STYLES : WORLD_STYLES;
+    return base.map((item) =>
+      item.id === 'starry'
+        ? {
+            ...item,
+            label: theme.mapStyleLabel,
+            desc: theme.mapStyleDesc,
+          }
+        : item
+    );
+  }, [mapRegion, theme.mapStyleLabel, theme.mapStyleDesc]);
 
   pickModeRef.current = pickMode;
   canEditRef.current = canEdit;
@@ -1126,13 +1143,12 @@ export function ChinaStarMap({
         className="starry-leaflet-container h-full w-full"
       />
 
-      {/* Subtle cosmic radial vignette in starry mode */}
+      {/* Subtle theme-matched radial vignette in theme-adaptive map mode */}
       {mapStyle === 'starry' && (
         <div
           className="pointer-events-none absolute inset-0 z-[400]"
           style={{
-            background:
-              'radial-gradient(circle at 50% 50%, transparent 58%, rgba(3, 7, 18, 0.52) 100%)',
+            background: theme.vignette,
           }}
         />
       )}
@@ -1214,6 +1230,30 @@ export function ChinaStarMap({
         </div>
 
         <div className="relative flex items-start gap-2">
+          {/* Style Theme Switcher Popover (portaled above all floating map controls with click-away dismiss) */}
+          {themeMenuOpen &&
+            createPortal(
+              <div
+                className="fixed inset-0 z-[58]"
+                onClick={() => setThemeMenuOpen(false)}
+              >
+                <div
+                  className="fixed right-[4.15rem] top-[10.8rem] sm:right-[4.65rem] sm:top-[10.2rem] xl:top-[7.8rem]"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <ThemeSwitcher
+                    variant="popover"
+                    onSelect={(opt) => {
+                      setMapStyle('starry');
+                      onLocateToast(getThemeToastMessage(opt.key));
+                    }}
+                    onClose={() => setThemeMenuOpen(false)}
+                  />
+                </div>
+              </div>,
+              document.body
+            )}
+
           {/* Layer Switcher Popover */}
           {layerMenuOpen && (
             <div className="glass-panel w-44 rounded-2xl p-1.5 text-xs">
@@ -1243,6 +1283,7 @@ export function ChinaStarMap({
               <button
                 onClick={() => {
                   setLayerMenuOpen(false);
+                  setThemeMenuOpen(false);
                   setPickMode((v) => !v);
                 }}
                 title="点击地图选点（自动解析乡镇/村落/街道）"
@@ -1254,8 +1295,25 @@ export function ChinaStarMap({
               </button>
             )}
             <button
-              onClick={() => setLayerMenuOpen((v) => !v)}
-              title="切换地图图层（星夜/标准/卫星）"
+              type="button"
+              onClick={() => {
+                setLayerMenuOpen(false);
+                setThemeMenuOpen((v) => !v);
+              }}
+              aria-label="切换应用与地图主题风格"
+              title={`切换风格（当前：${theme.label}）`}
+              className={`flex h-11 w-11 items-center justify-center border-b border-sky-300/15 transition ${
+                themeMenuOpen ? 'bg-sky-400/30 text-white' : 'text-amber-300 hover:bg-sky-400/15'
+              }`}
+            >
+              <Palette className="h-5 w-5" />
+            </button>
+            <button
+              onClick={() => {
+                setThemeMenuOpen(false);
+                setLayerMenuOpen((v) => !v);
+              }}
+              title="切换地图图层（跟随主题/标准/卫星）"
               className={`flex h-11 w-11 items-center justify-center border-b border-sky-300/15 transition ${
                 layerMenuOpen ? 'bg-sky-400/30 text-white' : 'text-sky-200 hover:bg-sky-400/15'
               }`}

@@ -488,7 +488,7 @@ export function TopWorldSwitcher({
                 </button>
               </div>
             ) : (
-              <div className="flex items-center gap-2 rounded-full bg-[#060d20]/75 px-3 py-1 text-xs text-slate-300 ring-1 ring-white/[0.08] backdrop-blur-md tabular-nums">
+              <div className="flex items-center gap-2 rounded-full bg-cosmos-900/80 px-3 py-1 text-xs text-slate-300 ring-1 ring-white/[0.08] backdrop-blur-md tabular-nums">
                 <span className="flex items-center gap-1">
                   <Sparkles className="h-3 w-3 text-amber-300" />
                   点亮 <strong className="font-semibold text-amber-200">{activeWorld.litCities}</strong> 城

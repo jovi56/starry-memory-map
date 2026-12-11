@@ -9,6 +9,7 @@ import {
   HelpCircle,
   KeyRound,
   LogOut,
+  Palette,
   Settings,
   Shield,
   Sparkles,
@@ -24,6 +25,8 @@ import {
   type FontScaleKey,
 } from '../utils/fontScale';
 import { UserAvatar } from './UserAvatar';
+import { ThemeSwitcher, getThemeToastMessage } from './ThemeSwitcher';
+import { useAppTheme } from '../utils/theme';
 
 interface ProfileMenuDrawerProps {
   user: User;
@@ -89,6 +92,7 @@ export function ProfileMenuDrawer({
 }: ProfileMenuDrawerProps) {
   const [section, setSection] = useState<'settings' | 'help'>(initialSection);
   const [fontScale, setCurrentFontScale] = useState<FontScaleKey>(() => getFontScale());
+  const { theme } = useAppTheme();
 
   // Password form state
   const [showPasswordForm, setShowPasswordForm] = useState(false);
@@ -149,7 +153,7 @@ export function ProfileMenuDrawer({
       onClick={onClose}
     >
       <div
-        className="flex h-full w-[88vw] max-w-sm flex-col border-r border-sky-300/20 bg-gradient-to-b from-[#08132c] via-[#060e22] to-[#040917] shadow-[16px_0_48px_rgba(2,6,23,0.85)]"
+        className="theme-drawer-panel flex h-full w-[88vw] max-w-sm flex-col border-r shadow-[16px_0_48px_rgba(2,6,23,0.45)]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Drawer Header */}
@@ -209,6 +213,26 @@ export function ProfileMenuDrawer({
         <div className="flex-1 space-y-3.5 overflow-y-auto px-4 py-4">
           {section === 'settings' ? (
             <>
+              {/* 0. App & Map Style Theme Switcher */}
+              <div className="rounded-2xl border border-sky-300/15 bg-white/[0.03] p-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-white">
+                    <Palette className="h-4 w-4 text-sky-300" />
+                    外观与地图风格
+                  </div>
+                  <span className="rounded-full bg-sky-500/20 px-2 py-0.5 text-[11px] text-sky-200">
+                    {theme.label}
+                  </span>
+                </div>
+                <p className="mt-1 mb-3 text-[11px] text-slate-400">
+                  自由切换暗色氛围与日间浅色主题，地图底图与动态背景同步变化
+                </p>
+                <ThemeSwitcher
+                  variant="grid"
+                  onSelect={(opt) => onToast(getThemeToastMessage(opt.key))}
+                />
+              </div>
+
               {/* 1. Font Size Setting */}
               <div className="rounded-2xl border border-sky-300/15 bg-white/[0.03] p-4">
                 <div className="flex items-center justify-between">

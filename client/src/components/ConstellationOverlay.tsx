@@ -389,7 +389,7 @@ export function ConstellationOverlay({
                 </div>
 
                 {/* SVG Star Constellation Geometry */}
-                <div className="relative mt-3 overflow-hidden rounded-2xl border border-sky-300/20 bg-[#030714]/90 p-2">
+                <div className="theme-poster-dark relative mt-3 overflow-hidden rounded-2xl border border-sky-300/20 bg-[#030714]/90 p-2">
                   <svg viewBox="0 0 320 230" className="h-52 w-full">
                     {/* Subtle celestial coordinate rings */}
                     <circle

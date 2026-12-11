@@ -27,7 +27,7 @@ export function UserAvatar({
 
   return (
     <div
-      className={`relative flex shrink-0 items-center justify-center overflow-hidden text-white select-none ${roundedClassName} ${className}`}
+      className={`theme-preserve-white relative flex shrink-0 items-center justify-center overflow-hidden text-white select-none ${roundedClassName} ${className}`}
       style={showImg ? undefined : { background: avatarColor }}
     >
       {showImg ? (

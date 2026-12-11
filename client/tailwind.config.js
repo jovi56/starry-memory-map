@@ -5,22 +5,22 @@ export default {
     extend: {
       colors: {
         cosmos: {
-          950: '#040814',
-          900: '#070e23',
-          850: '#0b1633',
-          800: '#102046',
-          700: '#1a3263',
+          950: 'rgb(var(--cosmos-950) / <alpha-value>)',
+          900: 'rgb(var(--cosmos-900) / <alpha-value>)',
+          850: 'rgb(var(--cosmos-850) / <alpha-value>)',
+          800: 'rgb(var(--cosmos-800) / <alpha-value>)',
+          700: 'rgb(var(--cosmos-700) / <alpha-value>)',
         },
         starlight: {
-          gold: '#fcd34d',
-          amber: '#f59e0b',
-          cyan: '#38bdf8',
-          indigo: '#818cf8',
+          gold: 'var(--cosmos-star-gold)',
+          amber: 'var(--cosmos-accent-warm)',
+          cyan: 'var(--cosmos-ice-blue)',
+          indigo: 'var(--cosmos-accent-alt)',
         },
       },
       boxShadow: {
-        star: '0 0 24px rgba(56, 189, 248, 0.25)',
-        gold: '0 0 28px rgba(252, 211, 77, 0.45)',
+        star: 'var(--shadow-star)',
+        gold: 'var(--shadow-gold)',
       },
     },
   },

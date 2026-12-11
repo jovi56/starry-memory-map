@@ -22,7 +22,7 @@ export function BottomNavBar({
   ];
 
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.09] bg-[#050b1c]/92 px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl">
+    <nav className="theme-nav-bar fixed inset-x-0 bottom-0 z-40 border-t px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl">
       <div className="mx-auto grid h-[4.25rem] max-w-xl grid-cols-4">
         {items.map((item) => {
           const Icon = item.icon;
@@ -36,7 +36,7 @@ export function BottomNavBar({
               }`}
             >
               {active && (
-                <span className="absolute top-0 h-[2px] w-9 rounded-full bg-gradient-to-r from-sky-400 to-amber-300" />
+                <span className="theme-accent-bar absolute top-0 h-[2px] w-9 rounded-full" />
               )}
               <div className="relative">
                 <Icon className={`h-6 w-6 ${active ? 'text-sky-300 drop-shadow-[0_0_8px_rgba(96,197,255,0.65)]' : ''}`} />

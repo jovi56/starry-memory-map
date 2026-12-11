@@ -163,7 +163,7 @@ export function FriendProfileModal({
           <div className="flex-1 overflow-y-auto px-5 pb-5">
             {/* Avatar + Name Header */}
             <div className="-mt-9 flex items-end justify-between gap-3">
-              <div className="rounded-full bg-[#091327] p-1 ring-2 ring-sky-400/50 shadow-star">
+              <div className="rounded-full bg-cosmos-900 p-1 ring-2 ring-sky-400/50 shadow-star">
                 <UserAvatar
                   nickname={profile.user.nickname}
                   avatarColor={profile.user.avatarColor}

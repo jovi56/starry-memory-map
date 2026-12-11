@@ -299,7 +299,7 @@ export function CityMemoryCardModal({
         <div className={posterImgUrl ? 'pointer-events-none fixed -left-[9999px] top-0 w-[372px]' : ''}>
           <div
             ref={cardRef}
-            className="relative overflow-hidden rounded-3xl border border-sky-300/30 p-5 text-white shadow-2xl"
+            className="theme-poster-dark relative overflow-hidden rounded-3xl border border-sky-300/30 p-5 text-white shadow-2xl"
             style={{
               background:
                 template === 'buddy'

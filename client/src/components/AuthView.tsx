@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { Sparkles, UserPlus, LogIn, ShieldCheck, Copy, Check, Hash, ArrowRight } from 'lucide-react';
+import { Sparkles, UserPlus, LogIn, ShieldCheck, Copy, Check, Hash, ArrowRight, Palette } from 'lucide-react';
 import { api, setToken } from '../api/client';
 import type { User } from '../types';
+import { useAppTheme } from '../utils/theme';
+import { ThemeSwitcher } from './ThemeSwitcher';
 
 interface AuthViewProps {
   onSuccess: (user: User) => void;
@@ -23,6 +25,8 @@ export function AuthView({ onSuccess }: AuthViewProps) {
   const [error, setError] = useState('');
   const [registeredUser, setRegisteredUser] = useState<User | null>(null);
   const [copiedAccount, setCopiedAccount] = useState(false);
+  const [themeOpen, setThemeOpen] = useState(false);
+  const { theme } = useAppTheme();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -141,6 +145,26 @@ export function AuthView({ onSuccess }: AuthViewProps) {
 
   return (
     <div className="relative z-10 flex h-full w-full items-center justify-center overflow-y-auto p-4">
+      {/* Top-Right Style Switcher on Auth Screen */}
+      <div className="fixed right-4 top-4 z-30 flex flex-col items-end gap-2">
+        <button
+          type="button"
+          onClick={() => setThemeOpen((v) => !v)}
+          aria-label="切换应用风格"
+          className="glass-pill celestial-transition flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold text-white hover:border-sky-300/50"
+        >
+          <Palette className="h-3.5 w-3.5 text-amber-300" />
+          <span>{theme.label}</span>
+        </button>
+        {themeOpen && (
+          <ThemeSwitcher
+            variant="popover"
+            onSelect={() => setThemeOpen(false)}
+            onClose={() => setThemeOpen(false)}
+          />
+        )}
+      </div>
+
       <div className="glass-panel w-full max-w-md rounded-[28px] p-6 sm:p-8">
         <div className="mb-6 text-center">
           <div className="mx-auto mb-3.5 flex h-12 w-12 items-center justify-center rounded-2xl bg-sky-500/15 ring-1 ring-sky-300/35">
@@ -155,7 +179,7 @@ export function AuthView({ onSuccess }: AuthViewProps) {
         </div>
 
         {/* Mode Tabs */}
-        <div className="mb-5 grid grid-cols-2 rounded-2xl bg-[#050b1c]/80 p-1 ring-1 ring-white/[0.08]">
+        <div className="mb-5 grid grid-cols-2 rounded-2xl bg-cosmos-950/75 p-1 ring-1 ring-white/[0.08]">
           <button
             type="button"
             onClick={() => {
@@ -278,7 +302,7 @@ export function AuthView({ onSuccess }: AuthViewProps) {
             <ShieldCheck className="h-3.5 w-3.5 text-sky-400" />
             一键体验演示账号（密码均为 123456）
           </div>
-          <div className="divide-y divide-white/[0.06] overflow-hidden rounded-2xl bg-[#050b1c]/65 ring-1 ring-white/[0.07]">
+          <div className="divide-y divide-white/[0.06] overflow-hidden rounded-2xl bg-cosmos-950/65 ring-1 ring-white/[0.07]">
             {DEMO_ACCOUNTS.map((d) => (
               <button
                 key={d.uid}
