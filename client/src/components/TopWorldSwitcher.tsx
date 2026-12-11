@@ -91,6 +91,9 @@ interface TopWorldSwitcherProps {
   customWorlds: World[];
   mapRegion: MapRegionMode;
   onChangeMapRegion: (region: MapRegionMode) => void;
+  onBackToPlaza?: () => void;
+  onOpenCreateWorld?: () => void;
+  onOpenShareWorld?: (world: World, initialTab?: 'plaza' | 'friends' | 'link') => void;
   onSelectWorld: (world: World) => void;
   onWorldsChanged: (newActive?: World) => void;
   onOpenCardModal: () => void;
@@ -104,6 +107,9 @@ export function TopWorldSwitcher({
   customWorlds,
   mapRegion,
   onChangeMapRegion,
+  onBackToPlaza,
+  onOpenCreateWorld,
+  onOpenShareWorld,
   onSelectWorld,
   onWorldsChanged,
   onOpenCardModal,
@@ -164,6 +170,10 @@ export function TopWorldSwitcher({
 
   const openCreateModal = () => {
     setDropdownOpen(false);
+    if (onOpenCreateWorld) {
+      onOpenCreateWorld();
+      return;
+    }
     setEditingWorld(null);
     setWorldPrivacy('public');
     setSelectedFriendIds([]);
@@ -272,37 +282,54 @@ export function TopWorldSwitcher({
     <>
       {/* Top Floating Bar */}
       <div className="pointer-events-none fixed inset-x-0 top-0 z-30 flex flex-col items-center px-3 pt-3">
-        <div className="pointer-events-auto relative z-20 flex w-full max-w-2xl items-center justify-between gap-2">
-          {/* Core Two-Button Switcher: 主世界 | 自定义世界 */}
-          <div className="glass-pill relative flex items-center rounded-full p-1">
+        <div className="pointer-events-auto relative z-20 flex w-full max-w-2xl items-center justify-between gap-1.5 sm:gap-2">
+          {/* Left: Back to Plaza + Core Two-Button Switcher: 主世界 | 自定义世界 */}
+          <div className="flex min-w-0 items-center gap-1 sm:gap-1.5">
+            {onBackToPlaza && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDropdownOpen(false);
+                  onBackToPlaza();
+                }}
+                title="返回主页卡片广场"
+                aria-label="返回主页卡片广场"
+                className="glass-pill celestial-transition flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-1.5 text-xs font-semibold text-sky-200 hover:border-sky-300/50 hover:text-white sm:px-3 sm:py-2"
+              >
+                <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
+                <span>广场</span>
+              </button>
+            )}
+
+            <div className="glass-pill relative flex min-w-0 items-center rounded-full p-0.5 sm:p-1">
             <button
               onClick={() => {
                 setDropdownOpen(false);
                 if (myMainWorld) onSelectWorld(myMainWorld);
               }}
-              className={`celestial-transition flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold sm:px-4 sm:text-sm ${
+              className={`celestial-transition flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs font-semibold sm:gap-1.5 sm:px-4 sm:text-sm ${
                 isMainTab && !isVisitingOtherMain
                   ? 'bg-sky-500/30 text-white ring-1 ring-sky-300/45'
                   : 'text-slate-300 hover:text-white'
               }`}
             >
-              <Globe2 className="h-4 w-4 text-sky-300" />
+              <Globe2 className="h-3.5 w-3.5 shrink-0 text-sky-300 sm:h-4 sm:w-4" />
               主世界
             </button>
 
             <button
               onClick={() => setDropdownOpen((v) => !v)}
-              className={`celestial-transition flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold sm:px-4 sm:text-sm ${
+              className={`celestial-transition flex min-w-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs font-semibold sm:gap-1.5 sm:px-4 sm:text-sm ${
                 !isMainTab
                   ? 'bg-amber-400/20 text-amber-100 ring-1 ring-amber-300/45'
                   : 'text-slate-300 hover:text-white'
               }`}
             >
-              <Sparkles className="h-4 w-4 text-amber-300" />
-              <span className="max-w-[110px] truncate sm:max-w-[160px]">
+              <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-300 sm:h-4 sm:w-4" />
+              <span className="max-w-[70px] truncate sm:max-w-[155px]">
                 {!isMainTab && activeWorld ? activeWorld.name : '自定义世界'}
               </span>
-              <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${dropdownOpen ? 'rotate-180' : ''}`} />
+              <ChevronDown className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 sm:h-4 sm:w-4 ${dropdownOpen ? 'rotate-180' : ''}`} />
             </button>
 
             {/* Dropdown Menu for Custom Worlds */}
@@ -399,10 +426,34 @@ export function TopWorldSwitcher({
                 </div>
               </div>
             )}
+            </div>
           </div>
 
-          {/* Right Action Pills: Privacy (Custom Owner) + Share World Code + Generate City Card */}
-          <div className="flex items-center gap-1.5">
+          {/* Right Action Pills: Compact on mobile, full labels on sm+ */}
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+            {activeWorld && activeWorld.type === 'custom' && onOpenShareWorld && (
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenShareWorld(
+                    activeWorld,
+                    activeWorld.ownerId === currentUser.id ? 'plaza' : 'friends'
+                  )
+                }
+                title="分享该自定义世界到广场或好友"
+                aria-label="分享自定义世界到广场或好友"
+                className={`glass-pill flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-1.5 text-xs font-medium transition sm:px-2.5 ${
+                  activeWorld.shareToPlaza
+                    ? 'border-emerald-300/45 text-emerald-200 hover:text-white'
+                    : 'text-sky-200 hover:border-sky-300/50 hover:text-white'
+                }`}
+              >
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                <span className="hidden sm:inline">
+                  {activeWorld.shareToPlaza ? '已在广场' : '发广场/好友'}
+                </span>
+              </button>
+            )}
             {activeWorld &&
               activeWorld.type === 'custom' &&
               activeWorld.ownerId === currentUser.id && (
@@ -410,21 +461,23 @@ export function TopWorldSwitcher({
                   type="button"
                   onClick={() => openPrivacyModal(activeWorld)}
                   title="设置当前自定义世界访问权限"
-                  className="glass-pill flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs text-violet-200 transition hover:border-violet-300/50 hover:text-white"
+                  aria-label="设置当前自定义世界访问权限"
+                  className="glass-pill flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-1.5 text-xs text-violet-200 transition hover:border-violet-300/50 hover:text-white sm:px-2.5"
                 >
-                  <Shield className="h-3.5 w-3.5 text-violet-300" />
+                  <Shield className="h-3.5 w-3.5 shrink-0 text-violet-300" />
                   <span className="hidden md:inline">
                     {getPrivacyShortBadge(activeWorld.privacy, activeWorld.allowedCount).text}
                   </span>
                 </button>
               )}
-            {activeWorld && (
+            {activeWorld && (activeWorld.type !== 'custom' || !onOpenShareWorld) && (
               <button
                 onClick={handleCopyCode}
                 title={activeWorld.type === 'custom' ? `复制世界ID: ${activeWorld.code}` : '复制我的UID'}
-                className="glass-pill flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs text-sky-200 transition hover:border-sky-300/50 hover:text-white"
+                aria-label={activeWorld.type === 'custom' ? '复制世界码' : '复制我的UID'}
+                className="glass-pill flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-1.5 text-xs text-sky-200 transition hover:border-sky-300/50 hover:text-white sm:px-2.5"
               >
-                <Copy className="h-3.5 w-3.5" />
+                <Copy className="h-3.5 w-3.5 shrink-0" />
                 <span className="hidden sm:inline">
                   {activeWorld.type === 'custom' ? `ID:${activeWorld.code}` : `UID:${currentUser.uid}`}
                 </span>
@@ -433,74 +486,75 @@ export function TopWorldSwitcher({
             <button
               onClick={onOpenCardModal}
               title="生成城市记忆分享卡片"
-              className="glass-pill flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-medium text-amber-200 transition hover:border-amber-300/50 hover:bg-amber-400/15"
+              aria-label="生成城市记忆分享卡片"
+              className="glass-pill flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-1.5 text-xs font-medium text-amber-200 transition hover:border-amber-300/50 hover:bg-amber-400/15 sm:px-2.5"
             >
-              <Share2 className="h-3.5 w-3.5" />
+              <Share2 className="h-3.5 w-3.5 shrink-0" />
               <span className="hidden sm:inline">记忆卡片</span>
             </button>
           </div>
         </div>
 
-        {/* Second Row directly under 主世界: [国内 | 国际] Toggle + Active World Stats */}
-        <div className="pointer-events-auto relative z-10 mt-2 flex w-full max-w-2xl flex-wrap items-center justify-between gap-2">
+        {/* Second Row directly under 主世界: Single-line [国内 | 国际] Toggle + Compact Stats */}
+        <div className="pointer-events-auto relative z-10 mt-1.5 flex w-full max-w-2xl flex-nowrap items-center justify-between gap-1.5 sm:mt-2 sm:gap-2">
           {/* Domestic China / International Switcher Pill */}
           <div
-            className="glass-pill flex items-center rounded-full p-0.5 text-xs"
+            className="glass-pill flex shrink-0 items-center rounded-full p-0.5 text-xs"
             role="group"
             aria-label="切换国内与国际地图"
           >
             <button
               type="button"
               onClick={() => onChangeMapRegion('china')}
-              className={`celestial-transition flex items-center gap-1 rounded-full px-3 py-1 font-semibold ${
+              className={`celestial-transition flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 font-semibold sm:px-3 ${
                 mapRegion === 'china'
                   ? 'bg-sky-500/30 text-white ring-1 ring-sky-300/45'
                   : 'text-slate-300 hover:text-white'
               }`}
             >
-              <MapPin className="h-3.5 w-3.5 text-sky-300" />
+              <MapPin className="h-3.5 w-3.5 shrink-0 text-sky-300" />
               国内
             </button>
             <button
               type="button"
               onClick={() => onChangeMapRegion('world')}
-              className={`celestial-transition flex items-center gap-1 rounded-full px-3 py-1 font-semibold ${
+              className={`celestial-transition flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 font-semibold sm:px-3 ${
                 mapRegion === 'world'
                   ? 'bg-amber-400/20 text-amber-100 ring-1 ring-amber-300/45'
                   : 'text-slate-300 hover:text-white'
               }`}
             >
-              <Globe2 className="h-3.5 w-3.5 text-amber-300" />
+              <Globe2 className="h-3.5 w-3.5 shrink-0 text-amber-300" />
               国际
             </button>
           </div>
 
           {activeWorld && (
             isVisitingOtherMain ? (
-              <div className="glass-pill flex items-center gap-2 rounded-full border-amber-300/35 px-3 py-1 text-xs text-amber-100">
-                <span>正在浏览 {activeWorld.owner?.nickname} 的主世界</span>
+              <div className="glass-pill flex min-w-0 items-center gap-1.5 rounded-full border-amber-300/35 px-2.5 py-1 text-xs text-amber-100 sm:gap-2 sm:px-3">
+                <span className="truncate">{activeWorld.owner?.nickname} 的主世界</span>
                 <button
                   onClick={() => myMainWorld && onSelectWorld(myMainWorld)}
-                  className="celestial-transition flex items-center gap-1 rounded-full bg-sky-500/30 px-2.5 py-0.5 text-[11px] text-white hover:bg-sky-500/50"
+                  className="celestial-transition flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-sky-500/30 px-2 py-0.5 text-[11px] text-white hover:bg-sky-500/50"
                 >
                   <ArrowLeft className="h-3 w-3" />
-                  返回我的主世界
+                  返回
                 </button>
               </div>
             ) : (
-              <div className="flex items-center gap-2 rounded-full bg-cosmos-900/80 px-3 py-1 text-xs text-slate-300 ring-1 ring-white/[0.08] backdrop-blur-md tabular-nums">
+              <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-cosmos-900/80 px-2.5 py-1 text-[11px] text-slate-300 ring-1 ring-white/[0.08] backdrop-blur-md tabular-nums sm:gap-2 sm:px-3 sm:text-xs">
                 <span className="flex items-center gap-1">
-                  <Sparkles className="h-3 w-3 text-amber-300" />
+                  <Sparkles className="h-3 w-3 shrink-0 text-amber-300" />
                   点亮 <strong className="font-semibold text-amber-200">{activeWorld.litCities}</strong> 城
                 </span>
                 <span className="text-slate-600">·</span>
                 <span>{activeWorld.visitedCount} 处</span>
-                <span className="text-slate-600">·</span>
-                <span>想去 {activeWorld.wishlistCount}</span>
+                <span className="hidden text-slate-600 sm:inline">·</span>
+                <span className="hidden sm:inline">想去 {activeWorld.wishlistCount}</span>
                 {activeWorld.type === 'custom' && (
                   <>
-                    <span className="hidden text-slate-600 sm:inline">·</span>
-                    <span className="hidden items-center gap-1 text-sky-300 sm:flex">
+                    <span className="hidden text-slate-600 md:inline">·</span>
+                    <span className="hidden items-center gap-1 text-sky-300 md:flex">
                       <Users className="h-3 w-3" />
                       {activeWorld.memberCount}人
                     </span>
@@ -512,7 +566,7 @@ export function TopWorldSwitcher({
         </div>
 
         {activeWorld && activeWorld.type === 'custom' && activeTemplateCfg.bannerPrompt && (
-          <div className="pointer-events-auto mt-1.5 max-w-md truncate rounded-full border border-amber-300/25 bg-cosmos-950/75 px-3 py-0.5 text-[11px] text-amber-100/90 backdrop-blur-md">
+          <div className="pointer-events-auto mt-1.5 hidden max-w-md truncate rounded-full border border-amber-300/25 bg-cosmos-950/75 px-3 py-0.5 text-[11px] text-amber-100/90 backdrop-blur-md sm:block">
             {activeTemplateCfg.bannerPrompt}
           </div>
         )}

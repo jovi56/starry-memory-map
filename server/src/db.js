@@ -212,6 +212,13 @@ export function initDb() {
       PRIMARY KEY (marker_id, user_id, mode)
     );
 
+    CREATE TABLE IF NOT EXISTS world_likes (
+      world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+      PRIMARY KEY (world_id, user_id)
+    );
+
     CREATE INDEX IF NOT EXISTS idx_markers_world ON markers(world_id);
     CREATE INDEX IF NOT EXISTS idx_memories_marker ON memories(marker_id);
     CREATE INDEX IF NOT EXISTS idx_world_msg_world ON world_messages(world_id);
@@ -224,6 +231,7 @@ export function initDb() {
     CREATE INDEX IF NOT EXISTS idx_main_world_blocks_owner ON main_world_blocks(owner_id);
     CREATE INDEX IF NOT EXISTS idx_world_allowed_users_world ON world_allowed_users(world_id);
     CREATE INDEX IF NOT EXISTS idx_marker_vis_users_marker ON marker_visibility_users(marker_id);
+    CREATE INDEX IF NOT EXISTS idx_world_likes_world ON world_likes(world_id);
   `);
 
   // Safe additive column migrations for existing SQLite databases
@@ -264,6 +272,26 @@ export function initDb() {
   }
   try {
     db.exec(`ALTER TABLE markers ADD COLUMN visibility TEXT NOT NULL DEFAULT 'public';`);
+  } catch {
+    // column already exists
+  }
+  try {
+    db.exec(`ALTER TABLE worlds ADD COLUMN share_to_plaza INTEGER NOT NULL DEFAULT 0;`);
+  } catch {
+    // column already exists
+  }
+  try {
+    db.exec(`ALTER TABLE worlds ADD COLUMN plaza_published_at TEXT NOT NULL DEFAULT '';`);
+  } catch {
+    // column already exists
+  }
+  try {
+    db.exec(`ALTER TABLE worlds ADD COLUMN plaza_tagline TEXT NOT NULL DEFAULT '';`);
+  } catch {
+    // column already exists
+  }
+  try {
+    db.exec(`ALTER TABLE worlds ADD COLUMN plaza_cover_url TEXT NOT NULL DEFAULT '';`);
   } catch {
     // column already exists
   }

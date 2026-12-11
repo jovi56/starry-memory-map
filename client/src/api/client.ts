@@ -16,6 +16,7 @@ import type {
   NotificationItem,
   PrivacyBlockFriendItem,
   PrivacyLevel,
+  PlazaWorldCard,
   PrivateMessage,
   QuizLeaderboardEntry,
   QuizRoundCheckResult,
@@ -142,9 +143,18 @@ export const api = {
     return request<SharePreviewResponse>(`/api/share/preview?${sp.toString()}`);
   },
 
-  // Worlds
+  // Worlds & Plaza
   getMyWorlds: () =>
     request<{ mainWorld: World | null; customWorlds: World[] }>('/api/worlds/mine'),
+  getPlazaWorlds: (params?: { tab?: 'all' | 'friends' | 'mine'; q?: string }) => {
+    const sp = new URLSearchParams();
+    if (params?.tab) sp.set('tab', params.tab);
+    if (params?.q && params.q.trim()) sp.set('q', params.q.trim());
+    const qs = sp.toString();
+    return request<{ myMainCard: PlazaWorldCard | null; worlds: PlazaWorldCard[] }>(
+      `/api/worlds/plaza${qs ? `?${qs}` : ''}`
+    );
+  },
   createCustomWorld: (body: {
     name: string;
     description?: string;
@@ -152,6 +162,8 @@ export const api = {
     template?: WorldTemplateKey;
     privacy?: CustomWorldPrivacy;
     allowedUserIds?: number[];
+    shareToPlaza?: boolean;
+    plazaTagline?: string;
   }) =>
     request<{ world: World }>('/api/worlds/custom', {
       method: 'POST',
@@ -163,6 +175,23 @@ export const api = {
   ) =>
     request<{ world: World }>(`/api/worlds/${worldId}/privacy`, {
       method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+  updateWorldPlaza: (
+    worldId: number,
+    body: { shareToPlaza: boolean; plazaTagline?: string; plazaCoverUrl?: string }
+  ) =>
+    request<{ world: World; card: PlazaWorldCard }>(`/api/worlds/${worldId}/plaza`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+  toggleWorldLike: (worldId: number) =>
+    request<{ liked: boolean; likeCount: number }>(`/api/worlds/${worldId}/like`, {
+      method: 'POST',
+    }),
+  shareWorldToFriends: (worldId: number, body: { friendIds: number[]; note?: string }) =>
+    request<{ ok: boolean; sharedCount: number }>(`/api/worlds/${worldId}/share-friend`, {
+      method: 'POST',
       body: JSON.stringify(body),
     }),
   joinCustomWorld: (code: string) =>

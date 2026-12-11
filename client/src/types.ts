@@ -72,6 +72,12 @@ export interface World {
   privacy?: CustomWorldPrivacy;
   allowedUserIds?: number[];
   allowedCount?: number;
+  shareToPlaza?: boolean;
+  plazaPublishedAt?: string;
+  plazaTagline?: string;
+  plazaCoverUrl?: string;
+  likeCount?: number;
+  likedByMe?: boolean;
   ownerId: number;
   owner: User | null;
   memberCount: number;
@@ -82,6 +88,31 @@ export interface World {
   canEdit: boolean;
   joined?: boolean;
   createdAt?: string;
+}
+
+export interface PlazaPreviewCity {
+  id: number;
+  city: string;
+  town: string;
+  placeName: string;
+  status: MarkerStatus;
+  note: string;
+}
+
+export interface PlazaWorldCard extends World {
+  friendStatus: 'self' | 'accepted' | 'outgoing' | 'incoming' | 'none';
+  isFriend: boolean;
+  isSelf: boolean;
+  isMember: boolean;
+  memoryCount: number;
+  previewPhotos: string[];
+  previewCities: PlazaPreviewCity[];
+  latestMemory: {
+    content: string;
+    authorNickname: string;
+    createdAt: string;
+  } | null;
+  activityTime: string;
 }
 
 export interface MarkerReactionUser {

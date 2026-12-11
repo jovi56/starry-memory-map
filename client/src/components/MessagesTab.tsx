@@ -22,9 +22,31 @@ interface MessagesTabProps {
   currentUser: User;
   initialDmPeer: User | null;
   realtimeTick: number;
-  onJumpToWorld: (worldId: number) => void;
+  onJumpToWorld: (worldId: number, worldCode?: string) => void;
   onUnreadChanged: () => void;
   onToast: (msg: string) => void;
+}
+
+function parseWorldShareMessage(content: string): {
+  worldId: number;
+  code: string;
+  name: string;
+  note: string;
+} | null {
+  const m = /^\[WORLD_SHARE\|(\d+)\|([^|\]]+)\|([^\]]+)\](?:\n([\s\S]*))?$/.exec(content || '');
+  if (!m) return null;
+  return {
+    worldId: Number(m[1]),
+    code: m[2],
+    name: m[3],
+    note: (m[4] || '').trim(),
+  };
+}
+
+function formatDmPreview(content: string): string {
+  const parsed = parseWorldShareMessage(content);
+  if (parsed) return `🗺️ 分享了世界「${parsed.name}」`;
+  return content;
 }
 
 export function MessagesTab({
@@ -267,6 +289,7 @@ export function MessagesTab({
             ) : (
               dmMessages.map((m) => {
                 const mine = m.senderId === currentUser.id;
+                const sharedWorld = parseWorldShareMessage(m.content);
                 return (
                   <div key={m.id} className={`flex gap-2.5 ${mine ? 'flex-row-reverse' : ''}`}>
                     <div
@@ -275,17 +298,44 @@ export function MessagesTab({
                     >
                       {m.sender.nickname.slice(0, 1)}
                     </div>
-                    <div className={`max-w-[75%] ${mine ? 'text-right' : ''}`}>
+                    <div className={`max-w-[78%] ${mine ? 'text-right' : ''}`}>
                       <div className="mb-0.5 text-[10px] text-slate-400">{m.createdAt.slice(5, 16)}</div>
-                      <div
-                        className={`inline-block rounded-2xl px-3.5 py-2 text-xs leading-relaxed ${
-                          mine
-                            ? 'bg-gradient-to-r from-sky-500/45 to-indigo-500/45 text-white ring-1 ring-sky-300/35'
-                            : 'bg-cosmos-950/80 text-slate-100 ring-1 ring-sky-400/15'
-                        }`}
-                      >
-                        {m.content}
-                      </div>
+                      {sharedWorld ? (
+                        <button
+                          type="button"
+                          onClick={() => onJumpToWorld(sharedWorld.worldId, sharedWorld.code)}
+                          className="inline-block w-full max-w-[260px] rounded-2xl border border-amber-300/35 bg-gradient-to-br from-cosmos-800/95 to-cosmos-950/95 p-3 text-left shadow-lg transition hover:border-amber-300/65"
+                        >
+                          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-200">
+                            <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+                            <span>自定义世界邀请卡</span>
+                          </div>
+                          <div className="mt-1 truncate text-sm font-bold text-white">
+                            / {sharedWorld.name}
+                          </div>
+                          {sharedWorld.note && (
+                            <div className="mt-1 line-clamp-2 text-[11px] text-slate-300">
+                              {sharedWorld.note}
+                            </div>
+                          )}
+                          <div className="mt-2.5 flex items-center justify-between gap-3 border-t border-white/10 pt-2 text-[11px]">
+                            <span className="shrink-0 font-mono text-sky-300">ID {sharedWorld.code}</span>
+                            <span className="shrink-0 whitespace-nowrap rounded-full bg-sky-500/25 px-2.5 py-0.5 font-medium text-sky-100">
+                              点击进入地图 →
+                            </span>
+                          </div>
+                        </button>
+                      ) : (
+                        <div
+                          className={`inline-block rounded-2xl px-3.5 py-2 text-xs leading-relaxed ${
+                            mine
+                              ? 'bg-gradient-to-r from-sky-500/45 to-indigo-500/45 text-white ring-1 ring-sky-300/35'
+                              : 'bg-cosmos-950/80 text-slate-100 ring-1 ring-sky-400/15'
+                          }`}
+                        >
+                          {m.content}
+                        </div>
+                      )}
                     </div>
                   </div>
                 );
@@ -503,7 +553,9 @@ export function MessagesTab({
                         </span>
                         <span className="text-[10px] text-sky-300">UID {c.peer.uid}</span>
                       </div>
-                      <div className="mt-0.5 truncate text-xs text-slate-400">{c.lastMessage}</div>
+                      <div className="mt-0.5 truncate text-xs text-slate-400">
+                        {formatDmPreview(c.lastMessage)}
+                      </div>
                     </div>
                   </div>
                   <div className="ml-2 flex flex-col items-end gap-1">

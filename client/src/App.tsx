@@ -25,6 +25,7 @@ import type {
   LocationCandidate,
   Marker,
   MarkerReactions,
+  PlazaWorldCard,
   ReplayRenderState,
   SharePreviewResponse,
   TabKey,
@@ -56,6 +57,9 @@ import { MeteorShowerOverlay } from './components/MeteorShowerOverlay';
 import { WishlistWheelModal } from './components/WishlistWheelModal';
 import { TimeCapsuleModal } from './components/TimeCapsuleModal';
 import { UserMarkerFilterPopover } from './components/UserMarkerFilterPopover';
+import { HomePlazaView } from './components/HomePlazaView';
+import { ShareWorldModal } from './components/ShareWorldModal';
+import { CreateCustomWorldModal } from './components/CreateCustomWorldModal';
 import { resolveUserBadge } from './utils/userBadge';
 
 const EMPTY_STATS: UserStats = {
@@ -77,6 +81,14 @@ export function App() {
   const [user, setUser] = useState<User | null>(null);
   const [stats, setStats] = useState<UserStats>(EMPTY_STATS);
   const [activeTab, setActiveTab] = useState<TabKey>('home');
+  const [homeViewMode, setHomeViewMode] = useState<'plaza' | 'map'>('plaza');
+  const [plazaRefreshKey, setPlazaRefreshKey] = useState(0);
+  const [showCreateWorldModal, setShowCreateWorldModal] = useState(false);
+  const [shareWorldModal, setShareWorldModal] = useState<{
+    open: boolean;
+    world: World | null;
+    initialTab?: 'plaza' | 'friends' | 'link';
+  }>({ open: false, world: null });
 
   // Guest preview & deep-link state (Zero-login WeChat Moments entry!)
   const [guestPreview, setGuestPreview] = useState<SharePreviewResponse | null>(null);
@@ -309,6 +321,7 @@ export function App() {
         try {
           const joined = await api.joinCustomWorld(urlWorldCode);
           setActiveWorld(joined.world);
+          setHomeViewMode('map');
           window.history.replaceState({}, '', '/');
           return;
         } catch {
@@ -320,6 +333,7 @@ export function App() {
         try {
           const visited = await api.visitUserMainWorld(urlUid);
           setActiveWorld(visited.world);
+          setHomeViewMode('map');
           window.history.replaceState({}, '', '/');
           return;
         } catch {
@@ -525,6 +539,7 @@ export function App() {
     setMarkers([]);
     setSelectedMarker(null);
     setActiveTab('home');
+    setHomeViewMode('plaza');
   };
 
   const handleVisitUserMainWorld = async (uid: string) => {
@@ -532,19 +547,76 @@ export function App() {
       const res = await api.visitUserMainWorld(uid);
       setActiveWorld(res.world);
       setActiveTab('home');
+      setHomeViewMode('map');
       showToast(`已进入 ${res.world.owner?.nickname || uid} 的主世界 ✨`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : '无法访问对方主世界');
     }
   };
 
-  const handleJumpToWorld = async (worldId: number) => {
+  const handleJumpToWorld = async (worldId: number, worldCode?: string) => {
     try {
+      if (worldCode) {
+        const joined = await api.joinCustomWorld(worldCode);
+        await loadWorlds(joined.world);
+        setActiveWorld(joined.world);
+        setActiveTab('home');
+        setHomeViewMode('map');
+        setPlazaRefreshKey((k) => k + 1);
+        showToast(
+          joined.alreadyMember
+            ? `已进入「${joined.world.name}」✨`
+            : `已加入并进入「${joined.world.name}」✨`
+        );
+        return;
+      }
       const res = await api.getWorld(worldId);
       setActiveWorld(res.world);
       setActiveTab('home');
+      setHomeViewMode('map');
     } catch (err) {
       showToast(err instanceof Error ? err.message : '无法进入该世界');
+    }
+  };
+
+  const handleEnterMainWorldFromPlaza = () => {
+    setIsReplaying(false);
+    if (myMainWorld) {
+      setActiveWorld(myMainWorld);
+    }
+    setActiveTab('home');
+    setHomeViewMode('map');
+  };
+
+  const handleEnterPlazaWorld = async (card: PlazaWorldCard) => {
+    setIsReplaying(false);
+    try {
+      if (!card.isMember && card.type === 'custom') {
+        const joined = await api.joinCustomWorld(card.code);
+        await loadWorlds(joined.world);
+        setActiveWorld(joined.world);
+        setHomeViewMode('map');
+        setPlazaRefreshKey((k) => k + 1);
+        showToast(`已加入自定义世界「${joined.world.name}」，快去地图上一起点亮吧 ✨`);
+        return;
+      }
+      setActiveWorld(card);
+      setHomeViewMode('map');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '暂时无法进入该世界');
+    }
+  };
+
+  const handleJoinWorldByCodeFromPlaza = async (code: string) => {
+    try {
+      const joined = await api.joinCustomWorld(code);
+      await loadWorlds(joined.world);
+      setActiveWorld(joined.world);
+      setHomeViewMode('map');
+      setPlazaRefreshKey((k) => k + 1);
+      showToast(`已进入自定义世界「${joined.world.name}」✨`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '未找到或无权加入该世界');
     }
   };
 
@@ -780,8 +852,26 @@ export function App() {
         </div>
       ) : (
         <>
-          {/* Tab 1: Home (Starry China Map + Guest Preview OR Full Logged-In Experience) */}
-          {(activeTab === 'home' || isGuestMode) && (
+          {/* Tab 1A: Home Card Plaza Feed (Default Logged-In Home) */}
+          {activeTab === 'home' && !isGuestMode && homeViewMode === 'plaza' && user && (
+            <HomePlazaView
+              currentUser={user}
+              myMainWorld={myMainWorld}
+              customWorlds={customWorlds}
+              refreshKey={plazaRefreshKey}
+              onEnterMainWorld={handleEnterMainWorldFromPlaza}
+              onEnterPlazaWorld={handleEnterPlazaWorld}
+              onOpenShareWorld={(world, initialTab) =>
+                setShareWorldModal({ open: true, world, initialTab })
+              }
+              onOpenCreateWorld={() => setShowCreateWorldModal(true)}
+              onJoinByCode={handleJoinWorldByCodeFromPlaza}
+              onToast={showToast}
+            />
+          )}
+
+          {/* Tab 1B: Interactive Starry World Map (Main World / Custom World / Guest Preview) */}
+          {((activeTab === 'home' && homeViewMode === 'map') || isGuestMode) && (
             <div className="relative z-10 h-full w-full">
               {!isImmersiveMode &&
                 (isGuestMode && activeWorld ? (
@@ -856,11 +946,24 @@ export function App() {
                       customWorlds={customWorlds}
                       mapRegion={mapRegion}
                       onChangeMapRegion={handleChangeMapRegion}
+                      onBackToPlaza={() => {
+                        setIsReplaying(false);
+                        setSelectedMarker(null);
+                        setHomeViewMode('plaza');
+                        setPlazaRefreshKey((k) => k + 1);
+                      }}
+                      onOpenCreateWorld={() => setShowCreateWorldModal(true)}
+                      onOpenShareWorld={(w, tab) =>
+                        setShareWorldModal({ open: true, world: w, initialTab: tab })
+                      }
                       onSelectWorld={(w) => {
                         setIsReplaying(false);
                         setActiveWorld(w);
                       }}
-                      onWorldsChanged={(newW) => loadWorlds(newW)}
+                      onWorldsChanged={(newW) => {
+                        loadWorlds(newW);
+                        setPlazaRefreshKey((k) => k + 1);
+                      }}
                       onOpenCardModal={() => setPosterModal({ city: null })}
                       onToast={showToast}
                     />
@@ -1348,11 +1451,55 @@ export function App() {
                   pendingRequests={pendingRequests}
                   onChange={(t) => {
                     if (t !== 'messages') setInitialDmPeer(null);
+                    if (t === 'home' && activeTab === 'home' && homeViewMode === 'map') {
+                      setIsReplaying(false);
+                      setSelectedMarker(null);
+                      setHomeViewMode('plaza');
+                      setPlazaRefreshKey((k) => k + 1);
+                      return;
+                    }
                     setActiveTab(t);
                   }}
                 />
               )}
             </>
+          )}
+
+          {/* Create Custom World Modal (with Plaza Publish Toggle) */}
+          {showCreateWorldModal && user && (
+            <CreateCustomWorldModal
+              onClose={() => setShowCreateWorldModal(false)}
+              onCreated={async (createdWorld) => {
+                setShowCreateWorldModal(false);
+                await loadWorlds(createdWorld);
+                setActiveWorld(createdWorld);
+                setActiveTab('home');
+                setHomeViewMode('map');
+                setPlazaRefreshKey((k) => k + 1);
+              }}
+              onToast={showToast}
+            />
+          )}
+
+          {/* Share Custom World to Plaza / Friends Modal */}
+          {shareWorldModal.open && user && (
+            <ShareWorldModal
+              currentUser={user}
+              initialWorld={shareWorldModal.world}
+              myCustomWorlds={customWorlds}
+              initialTab={shareWorldModal.initialTab}
+              onClose={() => setShareWorldModal({ open: false, world: null })}
+              onWorldUpdated={(updatedWorld) => {
+                loadWorlds(activeWorld?.id === updatedWorld.id ? updatedWorld : undefined);
+                setPlazaRefreshKey((k) => k + 1);
+              }}
+              onOpenCreateWorld={() => setShowCreateWorldModal(true)}
+              onOpenPosterModal={(targetWorld) => {
+                setActiveWorld(targetWorld);
+                setPosterModal({ city: null });
+              }}
+              onToast={showToast}
+            />
           )}
 
           {/* Add Marker Modal */}

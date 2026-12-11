@@ -7,7 +7,8 @@ export function seedDemoData() {
     seedDemoQuizLeaderboard();
     seedDemoCapsulesAndVotes();
     const added = seedExpandedDemoMainWorldMarkers();
-    return { freshSeed: false, expandedCount: added };
+    const plazaSeedCount = seedDemoPlazaWorlds();
+    return { freshSeed: false, expandedCount: added, plazaSeedCount };
   }
 
   const hash = bcrypt.hashSync('123456', 10);
@@ -248,7 +249,8 @@ export function seedDemoData() {
   seedDemoQuizLeaderboard();
   seedDemoCapsulesAndVotes();
   const added = seedExpandedDemoMainWorldMarkers();
-  return { freshSeed: true, expandedCount: added };
+  const plazaSeedCount = seedDemoPlazaWorlds();
+  return { freshSeed: true, expandedCount: added, plazaSeedCount };
 }
 
 function seedDemoQuizLeaderboard() {
@@ -826,4 +828,172 @@ function seedExpandedDemoMainWorldMarkers() {
   }
 
   return added;
+}
+
+// Idempotently seed rich public Plaza custom worlds so the Home Card Plaza feels alive immediately
+function seedDemoPlazaWorlds() {
+  let seeded = 0;
+  const u1 = db.prepare(`SELECT id FROM users WHERE uid = '100001'`).get();
+  const u2 = db.prepare(`SELECT id FROM users WHERE uid = '100002'`).get();
+  const u3 = db.prepare(`SELECT id FROM users WHERE uid = '100003'`).get();
+  if (!u1 || !u2 || !u3) return 0;
+
+  // Ensure a 4th plaza traveler (not yet friend of 100001) exists so users can discover strangers on the Plaza
+  let u4 = db.prepare(`SELECT id FROM users WHERE uid = '100004'`).get();
+  if (!u4) {
+    const hash = bcrypt.hashSync('123456', 10);
+    const u4Id = Number(
+      db
+        .prepare(
+          `INSERT INTO users (uid, username, nickname, password_hash, avatar_color, bio, main_world_privacy)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          '100004',
+          'suwanqing',
+          '苏晚晴',
+          hash,
+          'linear-gradient(135deg,#fb923c,#ec4899)',
+          '追着橘子海日落环游海岸线的小岛收集家 🌅',
+          'public'
+        ).lastInsertRowid
+    );
+    const wMain4 = Number(
+      db
+        .prepare(
+          `INSERT INTO worlds (code, type, name, description, owner_id, cover_theme)
+           VALUES (?, 'main', ?, ?, ?, ?)`
+        )
+        .run('MAIN_100004', '苏晚晴的主世界', '海岸线、咖啡馆与晚风日记', u4Id, 'sunset-coral')
+        .lastInsertRowid
+    );
+    db.prepare(`INSERT OR IGNORE INTO world_members (world_id, user_id, role) VALUES (?, ?, 'owner')`).run(
+      wMain4,
+      u4Id
+    );
+    u4 = { id: u4Id };
+    seeded += 1;
+  }
+
+  const now = Date.now();
+  const fmtOffset = (hoursAgo) =>
+    new Date(now - hoursAgo * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 19);
+
+  // Publish existing demo worlds 884210 & 662026 to the Plaza if never published yet
+  const w884210 = db.prepare(`SELECT id, share_to_plaza, plaza_published_at FROM worlds WHERE code = '884210'`).get();
+  if (w884210 && !w884210.plaza_published_at) {
+    db.prepare(
+      `UPDATE worlds SET share_to_plaza = 1, privacy = 'public', template = 'graduation',
+       plaza_published_at = ?, plaza_tagline = ? WHERE id = ?`
+    ).run(
+      fmtOffset(3),
+      '从洱海双廊到甘孜新都桥，404 寝室把青春散落的光点都存进了这张毕业共建星图 ✨',
+      w884210.id
+    );
+    db.prepare('INSERT OR IGNORE INTO world_likes (world_id, user_id) VALUES (?, ?)').run(w884210.id, u2.id);
+    db.prepare('INSERT OR IGNORE INTO world_likes (world_id, user_id) VALUES (?, ?)').run(w884210.id, u3.id);
+    db.prepare('INSERT OR IGNORE INTO world_likes (world_id, user_id) VALUES (?, ?)').run(w884210.id, u4.id);
+    seeded += 1;
+  }
+
+  const w662026 = db.prepare(`SELECT id, share_to_plaza, plaza_published_at FROM worlds WHERE code = '662026'`).get();
+  if (w662026 && !w662026.plaza_published_at) {
+    db.prepare(
+      `UPDATE worlds SET share_to_plaza = 1, privacy = 'public', template = 'treasure',
+       plaza_published_at = ?, plaza_tagline = ? WHERE id = ?`
+    ).run(
+      fmtOffset(7),
+      '周末两天逃离写字楼！专门收藏江南水乡、摇橹船与清晨糯米糕的小众慢游地图 🍵',
+      w662026.id
+    );
+    db.prepare('INSERT OR IGNORE INTO world_likes (world_id, user_id) VALUES (?, ?)').run(w662026.id, u1.id);
+    db.prepare('INSERT OR IGNORE INTO world_likes (world_id, user_id) VALUES (?, ?)').run(w662026.id, u4.id);
+    seeded += 1;
+  }
+
+  const insertMarker = db.prepare(
+    `INSERT INTO markers (world_id, creator_id, province, city, town, place_name, lng, lat, status, visited_at, note)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  );
+  const insertMemory = db.prepare(
+    `INSERT INTO memories (marker_id, world_id, author_id, parent_id, reply_to_user_id, content, images_json, tags_json, visit_date, visibility)
+     VALUES (?, ?, ?, NULL, NULL, ?, '[]', ?, ?, 'public')`
+  );
+
+  // Plaza Custom World 3: 775201 by 陈宇 (friend)
+  if (!db.prepare(`SELECT id FROM worlds WHERE code = '775201'`).get()) {
+    const wId = Number(
+      db
+        .prepare(
+          `INSERT INTO worlds (code, type, name, description, owner_id, cover_theme, template, privacy, share_to_plaza, plaza_published_at, plaza_tagline)
+           VALUES ('775201', 'custom', ?, ?, ?, 'deep-cyan', 'treasure', 'public', 1, ?, ?)`
+        )
+        .run(
+          '318 川西追星与胶片公路',
+          '整理了 318 国道沿线最适合拍银河、日照金山和停车发呆的私藏观景机位，欢迎公路党一起补充！',
+          u3.id,
+          fmtOffset(2),
+          '翻过折多山、在鱼子西守日落、在理塘喝酥油茶——把一路向西的胶片机位全标在这张图上 🚗🌌'
+        ).lastInsertRowid
+    );
+    db.prepare(`INSERT OR IGNORE INTO world_members (world_id, user_id, role) VALUES (?, ?, 'owner')`).run(wId, u3.id);
+    db.prepare(`INSERT OR IGNORE INTO world_members (world_id, user_id, role) VALUES (?, ?, 'member')`).run(wId, u2.id);
+
+    const mA = Number(
+      insertMarker.run(wId, u3.id, '四川', '甘孜藏族自治州', '康定·鱼子西星空营地', '甘孜·鱼子西星空营地', 101.5194, 30.0889, 'visited', '2026-08-11', '360° 环视贡嘎与雅拉雪山，日落粉紫色晚霞封神').lastInsertRowid
+    );
+    insertMarker.run(wId, u3.id, '四川', '甘孜藏族自治州', '理塘·勒通古镇', '甘孜·理塘勒通古镇', 100.2699, 29.9968, 'visited', '2026-08-13', '海拔四千米天空之城，巷子里的藏餐馆超温暖');
+    insertMarker.run(wId, u2.id, '四川', '甘孜藏族自治州', '稻城·亚丁村', '甘孜·稻城亚丁村', 100.3489, 28.4582, 'visited', '2026-08-15', '徒步牛奶海虽然喘到怀疑人生，但蓝得像宝石');
+    insertMarker.run(wId, u3.id, '西藏', '林芝市', '索松村·南迦巴瓦观景台', '林芝·索松村观景台', 94.9182, 29.5567, 'wishlist', '', '明年三月桃花季一定要去蹲一次完整的南迦巴瓦日照金山');
+    insertMemory.run(
+      mA,
+      wId,
+      u3.id,
+      '零下三度架着三脚架等了两个小时，当贡嘎雪山顶被最后一道金光点亮的时候，全场都在欢呼。强烈建议带羽绒服和热姜茶！',
+      JSON.stringify(['318自驾', '日照金山', '星空机位']),
+      '2026-08-11'
+    );
+    db.prepare('INSERT OR IGNORE INTO world_likes (world_id, user_id) VALUES (?, ?)').run(wId, u2.id);
+    db.prepare('INSERT OR IGNORE INTO world_likes (world_id, user_id) VALUES (?, ?)').run(wId, u4.id);
+    seeded += 1;
+  }
+
+  // Plaza Custom World 4: 520818 by 苏晚晴 (Plaza stranger, lets users test adding friend & joining!)
+  if (!db.prepare(`SELECT id FROM worlds WHERE code = '520818'`).get()) {
+    const wId = Number(
+      db
+        .prepare(
+          `INSERT INTO worlds (code, type, name, description, owner_id, cover_theme, template, privacy, share_to_plaza, plaza_published_at, plaza_tagline)
+           VALUES ('520818', 'custom', ?, ?, ?, 'sunset-coral', 'wishlist_pool', 'public', 1, ?, ?)`
+        )
+        .run(
+          '海岛日落与私藏小店清单',
+          '收集中国最治愈的看海小岛、蓝眼泪海岸与临海独立咖啡馆，看到想去的小岛直接进来举手约搭子！',
+          u4.id,
+          fmtOffset(1),
+          '每次工作累到想逃跑，就打开这张海岛地图挑一座有海风和橘子海的小岛出发 🌊🍊'
+        ).lastInsertRowid
+    );
+    db.prepare(`INSERT OR IGNORE INTO world_members (world_id, user_id, role) VALUES (?, ?, 'owner')`).run(wId, u4.id);
+
+    const mB = Number(
+      insertMarker.run(wId, u4.id, '浙江', '舟山市', '普陀区·东极岛庙子湖', '舟山·东极岛庙子湖', 122.6845, 30.1932, 'visited', '2026-07-18', '坐两小时船才到的蓝色海水，灯塔下的日出太治愈了').lastInsertRowid
+    );
+    insertMarker.run(wId, u4.id, '福建', '福州市', '平潭·北部生态廊道', '福州·平潭北部生态廊道', 119.7495, 25.6352, 'visited', '2026-06-09', '白色大风车沿着海岸线排开，傍晚骑小电驴超自由');
+    insertMarker.run(wId, u4.id, '山东', '烟台市', '牟平区·养马岛后海', '烟台·养马岛果冻海', 121.6089, 37.4562, 'visited', '2026-08-03', '晴天正午真的是透明薄荷色果冻海！');
+    insertMarker.run(wId, u4.id, '广西', '北海市', '涠洲岛·滴水丹屏', '北海·涠洲岛滴水丹屏', 109.0928, 21.0285, 'wishlist', '', '想在冬天去涠洲岛住一周，每天傍晚在火山岩边等日落');
+    insertMemory.run(
+      mB,
+      wId,
+      u4.id,
+      '在庙子湖的山坡民宿醒来，推开窗就是整片发亮的太平洋。傍晚沿着海边公路散步，和路过的陌生旅人拼桌吃了海鲜面，快乐其实很简单。',
+      JSON.stringify(['海岛慢游', '橘子海', '咖啡馆']),
+      '2026-07-18'
+    );
+    db.prepare('INSERT OR IGNORE INTO world_likes (world_id, user_id) VALUES (?, ?)').run(wId, u2.id);
+    db.prepare('INSERT OR IGNORE INTO world_likes (world_id, user_id) VALUES (?, ?)').run(wId, u3.id);
+    seeded += 1;
+  }
+
+  return seeded;
 }

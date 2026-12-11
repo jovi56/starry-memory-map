@@ -33,7 +33,9 @@ initDb();
 const seedResult = seedDemoData();
 if (
   isCloudPersistenceEnabled() &&
-  (!getCloudPersistenceStatus().restoredFromCloud || (seedResult?.expandedCount || 0) > 0)
+  (!getCloudPersistenceStatus().restoredFromCloud ||
+    (seedResult?.expandedCount || 0) > 0 ||
+    (seedResult?.plazaSeedCount || 0) > 0)
 ) {
   await syncDbToCloudNow();
 }

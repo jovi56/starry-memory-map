@@ -498,25 +498,51 @@ html[data-theme-mode='light'] .theme-poster-dark,
 html[data-theme-mode='light'] .theme-poster-dark .text-white {
   color: #ffffff !important;
 }
-html[data-theme-mode='light'] .theme-poster-dark .text-slate-100 {
+html[data-theme-mode='light'] .theme-poster-dark [class*='text-white/'] {
+  color: rgba(255, 255, 255, 0.88) !important;
+}
+html[data-theme-mode='light'] .theme-poster-dark .text-slate-100,
+html[data-theme-mode='light'] .theme-poster-dark [class*='text-slate-100/'] {
   color: #f1f5f9 !important;
 }
-html[data-theme-mode='light'] .theme-poster-dark .text-slate-200 {
+html[data-theme-mode='light'] .theme-poster-dark .text-slate-200,
+html[data-theme-mode='light'] .theme-poster-dark [class*='text-slate-200/'] {
   color: #e2e8f0 !important;
 }
-html[data-theme-mode='light'] .theme-poster-dark .text-slate-300 {
+html[data-theme-mode='light'] .theme-poster-dark .text-slate-300,
+html[data-theme-mode='light'] .theme-poster-dark [class*='text-slate-300/'] {
+  color: rgba(226, 232, 240, 0.85) !important;
+}
+html[data-theme-mode='light'] .theme-poster-dark .text-slate-400,
+html[data-theme-mode='light'] .theme-poster-dark [class*='text-slate-400/'] {
   color: #cbd5e1 !important;
 }
-html[data-theme-mode='light'] .theme-poster-dark .text-slate-400 {
-  color: #94a3b8 !important;
-}
+html[data-theme-mode='light'] .theme-poster-dark .text-sky-100,
 html[data-theme-mode='light'] .theme-poster-dark .text-sky-200,
 html[data-theme-mode='light'] .theme-poster-dark .text-sky-300 {
-  color: #7dd3fc !important;
+  color: #bae6fd !important;
 }
+html[data-theme-mode='light'] .theme-poster-dark .text-amber-100,
 html[data-theme-mode='light'] .theme-poster-dark .text-amber-200,
-html[data-theme-mode='light'] .theme-poster-dark .text-amber-300 {
-  color: #fcd34d !important;
+html[data-theme-mode='light'] .theme-poster-dark .text-amber-300,
+html[data-theme-mode='light'] .theme-poster-dark [class*='text-amber-300/'] {
+  color: #fde68a !important;
+}
+html[data-theme-mode='light'] .theme-poster-dark .text-violet-100,
+html[data-theme-mode='light'] .theme-poster-dark .text-violet-200 {
+  color: #ddd6fe !important;
+}
+html[data-theme-mode='light'] .theme-poster-dark .text-rose-100,
+html[data-theme-mode='light'] .theme-poster-dark .text-rose-200 {
+  color: #fecdd3 !important;
+}
+html[data-theme-mode='light'] .theme-poster-dark .border-white\/15,
+html[data-theme-mode='light'] .theme-poster-dark .border-white\/25 {
+  border-color: rgba(255, 255, 255, 0.22) !important;
+}
+html[data-theme-mode='light'] .theme-poster-dark .bg-white\/\[0\.08\],
+html[data-theme-mode='light'] .theme-poster-dark .bg-white\/\[0\.09\] {
+  background-color: rgba(255, 255, 255, 0.11) !important;
 }
 html[data-theme-mode='light'] .theme-preserve-white,
 html[data-theme-mode='light'] .theme-preserve-white * {
@@ -861,4 +887,34 @@ html[data-theme-mode='light'] .city-glow-ring {
   background: radial-gradient(circle, #ffffff 0%, #fef08a 45%, #38bdf8 100%);
   box-shadow: 0 0 18px 6px rgba(253, 224, 71, 0.95), 0 0 36px 12px rgba(56, 189, 248, 0.6);
   pointer-events: none;
+}
+
+/* Editorial Plaza Card Surfaces (Dark atmospheric + Light high-contrast support) */
+.plaza-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: 0 18px 44px rgba(2, 6, 20, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.plaza-card-pill {
+  background: rgba(255, 255, 255, 0.11);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.plaza-card-pill:hover {
+  background: rgba(255, 255, 255, 0.19);
+}
+
+html[data-theme-mode='light'] .plaza-card {
+  border-color: var(--cosmos-border-strong);
+  box-shadow: 0 14px 34px rgba(30, 41, 59, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+html[data-theme-mode='light'] .plaza-card.theme-poster-dark {
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow: 0 16px 38px rgba(15, 23, 42, 0.18);
 }

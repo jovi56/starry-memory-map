@@ -52,6 +52,17 @@ export function enrichWorld(world, viewerId = null) {
   const privacy = isCustom ? world.privacy || 'public' : owner?.main_world_privacy || 'friends';
   const allowedIds = isCustom ? getCustomWorldAllowedUserIds(world.id) : [];
   const isOwner = viewerId !== null && Number(viewerId) === Number(world.owner_id);
+  const likeCountRow = db
+    .prepare('SELECT COUNT(*) AS c FROM world_likes WHERE world_id = ?')
+    .get(world.id);
+  const likedByMe =
+    viewerId !== null
+      ? Boolean(
+          db
+            .prepare('SELECT 1 FROM world_likes WHERE world_id = ? AND user_id = ?')
+            .get(world.id, viewerId)
+        )
+      : false;
 
   return {
     id: world.id,
@@ -64,6 +75,12 @@ export function enrichWorld(world, viewerId = null) {
     privacy,
     allowedCount: allowedIds.length,
     ...(isOwner && isCustom ? { allowedUserIds: allowedIds } : {}),
+    shareToPlaza: Boolean(world.share_to_plaza),
+    plazaPublishedAt: world.plaza_published_at || '',
+    plazaTagline: world.plaza_tagline || '',
+    plazaCoverUrl: world.plaza_cover_url || '',
+    likeCount: Number(likeCountRow?.c || 0),
+    likedByMe,
     ownerId: world.owner_id,
     owner: owner ? sanitizeUser(owner) : null,
     memberCount: members.length,
@@ -73,6 +90,120 @@ export function enrichWorld(world, viewerId = null) {
     litCities: Number(counts?.litCities || 0),
     canEdit: Boolean(access.canEdit),
     createdAt: world.created_at,
+  };
+}
+
+export function buildPlazaWorldCard(world, viewerId = null) {
+  const base = enrichWorld(world, viewerId);
+
+  let friendStatus = 'none';
+  if (viewerId) {
+    if (Number(world.owner_id) === Number(viewerId)) {
+      friendStatus = 'self';
+    } else {
+      const fRow = db
+        .prepare(
+          `SELECT requester_id, addressee_id, status FROM friendships
+           WHERE (requester_id = ? AND addressee_id = ?) OR (requester_id = ? AND addressee_id = ?)`
+        )
+        .get(viewerId, world.owner_id, world.owner_id, viewerId);
+      if (fRow) {
+        if (fRow.status === 'accepted') friendStatus = 'accepted';
+        else if (fRow.status === 'pending') {
+          friendStatus = Number(fRow.requester_id) === Number(viewerId) ? 'outgoing' : 'incoming';
+        }
+      }
+    }
+  }
+
+  const isMember =
+    viewerId !== null
+      ? Number(world.owner_id) === Number(viewerId) ||
+        Boolean(
+          db
+            .prepare('SELECT 1 FROM world_members WHERE world_id = ? AND user_id = ?')
+            .get(world.id, viewerId)
+        )
+      : false;
+
+  const visibleMarkers = db
+    .prepare(
+      `SELECT id, creator_id, province, city, town, place_name, status, note, visibility, created_at
+       FROM markers WHERE world_id = ?
+       ORDER BY CASE WHEN status = 'visited' THEN 0 ELSE 1 END, created_at DESC`
+    )
+    .all(world.id)
+    .filter((m) => canViewMarker(m, viewerId));
+
+  const previewCities = visibleMarkers.slice(0, 4).map((m) => ({
+    id: m.id,
+    city: m.city || m.province || '未知地点',
+    town: m.town || '',
+    placeName: m.place_name || m.city || '',
+    status: m.status,
+    note: (m.note || '').slice(0, 60),
+  }));
+
+  const memRows = db
+    .prepare(
+      `SELECT mem.id, mem.content, mem.images_json, mem.visibility, mem.author_id, mem.created_at,
+              u.nickname AS author_nickname
+       FROM memories mem
+       JOIN users u ON u.id = mem.author_id
+       WHERE mem.world_id = ? AND mem.parent_id IS NULL
+       ORDER BY mem.created_at DESC
+       LIMIT 24`
+    )
+    .all(world.id)
+    .filter((m) => {
+      if (m.visibility === 'public') return true;
+      if (viewerId && Number(m.author_id) === Number(viewerId)) return true;
+      if (m.visibility === 'friends' && friendStatus === 'accepted') return true;
+      return false;
+    });
+
+  const previewPhotos = [];
+  let latestMemory = null;
+  for (const mr of memRows) {
+    if (!latestMemory && mr.content && mr.content.trim()) {
+      latestMemory = {
+        content: mr.content.trim().slice(0, 120),
+        authorNickname: mr.author_nickname || '',
+        createdAt: mr.created_at || '',
+      };
+    }
+    if (previewPhotos.length < 3 && mr.images_json && mr.images_json !== '[]') {
+      try {
+        const arr = JSON.parse(mr.images_json || '[]');
+        if (Array.isArray(arr)) {
+          for (const img of arr) {
+            if (typeof img === 'string' && img && !previewPhotos.includes(img) && previewPhotos.length < 3) {
+              previewPhotos.push(img);
+            }
+          }
+        }
+      } catch {
+        // ignore invalid json
+      }
+    }
+  }
+
+  return {
+    ...base,
+    friendStatus,
+    isFriend: friendStatus === 'accepted',
+    isSelf: friendStatus === 'self',
+    isMember,
+    memoryCount: memRows.length,
+    previewPhotos,
+    previewCities,
+    latestMemory,
+    activityTime:
+      world.plaza_published_at ||
+      latestMemory?.createdAt ||
+      visibleMarkers[0]?.created_at ||
+      world.created_at ||
+      '',
   };
 }
 

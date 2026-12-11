@@ -1,14 +1,16 @@
 import { Router } from 'express';
 import {
+  areFriends,
   canAccessWorld,
   canJoinCustomWorld,
   createNotification,
   db,
   generateWorldCode,
+  getFriendIds,
 } from '../db.js';
 import { authMiddleware, sanitizeUser } from '../auth.js';
 import { pushToUsers } from '../ws.js';
-import { enrichWorld } from '../services/worldSerializer.js';
+import { buildPlazaWorldCard, enrichWorld } from '../services/worldSerializer.js';
 
 const router = Router();
 router.use(authMiddleware);
@@ -99,22 +101,100 @@ router.get('/mine', (req, res) => {
   });
 });
 
-// Create a new Custom World (with privacy setting + optional selected friends)
+// Plaza feed: user's Main World hero card + custom worlds shared to the Plaza
+router.get('/plaza', (req, res) => {
+  const userId = req.user.id;
+  const tab = String(req.query.tab || 'all');
+  const q = String(req.query.q || '').trim().toLowerCase();
+
+  const mainWorld = db
+    .prepare(`SELECT * FROM worlds WHERE owner_id = ? AND type = 'main'`)
+    .get(userId);
+  const myMainCard = mainWorld ? buildPlazaWorldCard(mainWorld, userId) : null;
+
+  let rawWorlds = [];
+  if (tab === 'mine') {
+    rawWorlds = db
+      .prepare(
+        `SELECT w.* FROM worlds w
+         JOIN world_members wm ON wm.world_id = w.id
+         WHERE wm.user_id = ? AND w.type = 'custom'
+         ORDER BY w.share_to_plaza DESC, w.plaza_published_at DESC, wm.joined_at DESC`
+      )
+      .all(userId)
+      .filter((w) => canAccessWorld(w, userId).allowed);
+  } else if (tab === 'friends') {
+    const friendIds = getFriendIds(userId);
+    if (friendIds.length > 0) {
+      const placeholders = friendIds.map(() => '?').join(',');
+      rawWorlds = db
+        .prepare(
+          `SELECT * FROM worlds
+           WHERE type = 'custom' AND share_to_plaza = 1 AND owner_id IN (${placeholders})
+           ORDER BY COALESCE(NULLIF(plaza_published_at, ''), created_at) DESC, id DESC
+           LIMIT 50`
+        )
+        .all(...friendIds)
+        .filter((w) => canJoinCustomWorld(w, userId).allowed);
+    }
+  } else {
+    rawWorlds = db
+      .prepare(
+        `SELECT * FROM worlds
+         WHERE type = 'custom' AND share_to_plaza = 1
+         ORDER BY COALESCE(NULLIF(plaza_published_at, ''), created_at) DESC, id DESC
+         LIMIT 60`
+      )
+      .all()
+      .filter((w) => canJoinCustomWorld(w, userId).allowed);
+  }
+
+  let cards = rawWorlds.map((w) => buildPlazaWorldCard(w, userId));
+  if (q) {
+    cards = cards.filter((c) => {
+      const hay = [
+        c.name,
+        c.code,
+        c.description,
+        c.plazaTagline,
+        c.owner?.nickname || '',
+        c.owner?.uid || '',
+        ...c.previewCities.map((p) => `${p.city} ${p.town} ${p.placeName}`),
+      ]
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }
+
+  res.json({
+    myMainCard,
+    worlds: cards,
+  });
+});
+
+// Create a new Custom World (with privacy setting + optional plaza publish & selected friends)
 router.post('/custom', (req, res) => {
-  const { name, description, coverTheme, template, privacy, allowedUserIds } = req.body || {};
+  const { name, description, coverTheme, template, privacy, allowedUserIds, shareToPlaza, plazaTagline } =
+    req.body || {};
   const cleanName = String(name || '').trim();
   if (cleanName.length < 1 || cleanName.length > 30) {
     return res.status(400).json({ error: '世界名称需在 1-30 个字符之间' });
   }
   const cleanTemplate = ALLOWED_TEMPLATES.has(String(template || '')) ? String(template) : 'default';
-  const cleanPrivacy = ALLOWED_CUSTOM_PRIVACIES.has(String(privacy || ''))
-    ? String(privacy)
-    : 'public';
+  const wantPlaza = Boolean(shareToPlaza);
+  const cleanPrivacy = wantPlaza
+    ? 'public'
+    : ALLOWED_CUSTOM_PRIVACIES.has(String(privacy || ''))
+      ? String(privacy)
+      : 'public';
+  const nowStr = new Date().toISOString().replace('T', ' ').slice(0, 19);
+  const cleanTagline = String(plazaTagline || '').trim().slice(0, 120);
   const code = generateWorldCode();
   const result = db
     .prepare(
-      `INSERT INTO worlds (code, type, name, description, owner_id, cover_theme, template, privacy)
-       VALUES (?, 'custom', ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO worlds (code, type, name, description, owner_id, cover_theme, template, privacy, share_to_plaza, plaza_published_at, plaza_tagline)
+       VALUES (?, 'custom', ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       code,
@@ -123,7 +203,10 @@ router.post('/custom', (req, res) => {
       req.user.id,
       String(coverTheme || 'nebula-blue'),
       cleanTemplate,
-      cleanPrivacy
+      cleanPrivacy,
+      wantPlaza ? 1 : 0,
+      wantPlaza ? nowStr : '',
+      cleanTagline
     );
 
   const worldId = Number(result.lastInsertRowid);
@@ -153,7 +236,11 @@ router.patch('/:id/privacy', (req, res) => {
     ? String(req.body.privacy)
     : world.privacy || 'public';
 
-  db.prepare('UPDATE worlds SET privacy = ? WHERE id = ?').run(nextPrivacy, worldId);
+  if (nextPrivacy !== 'public' && world.share_to_plaza) {
+    db.prepare('UPDATE worlds SET privacy = ?, share_to_plaza = 0 WHERE id = ?').run(nextPrivacy, worldId);
+  } else {
+    db.prepare('UPDATE worlds SET privacy = ? WHERE id = ?').run(nextPrivacy, worldId);
+  }
   const updatedWorld = db.prepare('SELECT * FROM worlds WHERE id = ?').get(worldId);
 
   if (nextPrivacy === 'selected_friends') {
@@ -163,6 +250,152 @@ router.patch('/:id/privacy', (req, res) => {
   }
 
   res.json({ world: enrichWorld(updatedWorld, req.user.id) });
+});
+
+// Publish or withdraw a Custom World to/from the Home Card Plaza (owner only)
+router.patch('/:id/plaza', (req, res) => {
+  const worldId = Number(req.params.id);
+  const world = db.prepare(`SELECT * FROM worlds WHERE id = ? AND type = 'custom'`).get(worldId);
+  if (!world) return res.status(404).json({ error: '自定义世界不存在' });
+  if (Number(world.owner_id) !== Number(req.user.id)) {
+    return res.status(403).json({ error: '只有该自定义世界的创建者才能管理广场发布状态' });
+  }
+
+  const nextShare = Boolean(req.body?.shareToPlaza);
+  const nextTagline =
+    typeof req.body?.plazaTagline === 'string'
+      ? req.body.plazaTagline.trim().slice(0, 120)
+      : world.plaza_tagline || '';
+  const nowStr = new Date().toISOString().replace('T', ' ').slice(0, 19);
+
+  if (nextShare) {
+    const publishedAt = world.share_to_plaza && world.plaza_published_at ? world.plaza_published_at : nowStr;
+    db.prepare(
+      `UPDATE worlds
+       SET share_to_plaza = 1, privacy = 'public', plaza_published_at = ?, plaza_tagline = ?
+       WHERE id = ?`
+    ).run(publishedAt, nextTagline, worldId);
+  } else {
+    db.prepare(
+      `UPDATE worlds
+       SET share_to_plaza = 0, plaza_tagline = ?
+       WHERE id = ?`
+    ).run(nextTagline, worldId);
+  }
+
+  const updated = db.prepare('SELECT * FROM worlds WHERE id = ?').get(worldId);
+  res.json({ world: enrichWorld(updated, req.user.id), card: buildPlazaWorldCard(updated, req.user.id) });
+});
+
+// Like / unlike a Custom World on the Plaza
+router.post('/:id/like', (req, res) => {
+  const worldId = Number(req.params.id);
+  const world = db.prepare(`SELECT * FROM worlds WHERE id = ? AND type = 'custom'`).get(worldId);
+  if (!world) return res.status(404).json({ error: '自定义世界不存在' });
+  if (!world.share_to_plaza && !canAccessWorld(world, req.user.id).allowed) {
+    return res.status(403).json({ error: '无权操作该世界' });
+  }
+
+  const existing = db
+    .prepare('SELECT 1 FROM world_likes WHERE world_id = ? AND user_id = ?')
+    .get(worldId, req.user.id);
+  if (existing) {
+    db.prepare('DELETE FROM world_likes WHERE world_id = ? AND user_id = ?').run(worldId, req.user.id);
+  } else {
+    db.prepare('INSERT OR IGNORE INTO world_likes (world_id, user_id) VALUES (?, ?)').run(
+      worldId,
+      req.user.id
+    );
+  }
+
+  const likeCount = Number(
+    db.prepare('SELECT COUNT(*) AS c FROM world_likes WHERE world_id = ?').get(worldId)?.c || 0
+  );
+  res.json({ liked: !existing, likeCount });
+});
+
+// Share a Custom World directly to selected friends via DM + real-time notification
+router.post('/:id/share-friend', (req, res) => {
+  const worldId = Number(req.params.id);
+  const world = db.prepare(`SELECT * FROM worlds WHERE id = ? AND type = 'custom'`).get(worldId);
+  if (!world) return res.status(404).json({ error: '自定义世界不存在' });
+
+  const access = canAccessWorld(world, req.user.id);
+  if (!access.allowed && !world.share_to_plaza) {
+    return res.status(403).json({ error: access.reason || '无权分享该世界' });
+  }
+
+  const rawFriendIds = Array.isArray(req.body?.friendIds) ? req.body.friendIds : [];
+  const friendIds = [
+    ...new Set(
+      rawFriendIds
+        .map(Number)
+        .filter((id) => Number.isInteger(id) && id > 0 && id !== Number(req.user.id))
+    ),
+  ];
+  if (friendIds.length === 0) {
+    return res.status(400).json({ error: '请至少选择 1 位好友' });
+  }
+
+  const note = String(req.body?.note || '').trim().slice(0, 120);
+  const safeName = String(world.name || '').replace(/[\[\]|]/g, '');
+  const dmBody = `[WORLD_SHARE|${world.id}|${world.code}|${safeName}]${note ? `\n${note}` : ''}`;
+  const nowStr = new Date().toISOString().replace('T', ' ').slice(0, 19);
+
+  const insertPm = db.prepare(
+    'INSERT INTO private_messages (sender_id, receiver_id, content) VALUES (?, ?, ?)'
+  );
+  const insertAllowed = db.prepare(
+    'INSERT OR IGNORE INTO world_allowed_users (world_id, user_id) VALUES (?, ?)'
+  );
+  const insertMember = db.prepare(
+    `INSERT OR IGNORE INTO world_members (world_id, user_id, role) VALUES (?, ?, 'member')`
+  );
+
+  let sharedCount = 0;
+  for (const fid of friendIds) {
+    if (!areFriends(req.user.id, fid)) continue;
+    // If owner shares a selected_friends world directly to a friend, grant access automatically
+    if (Number(world.owner_id) === Number(req.user.id) && world.privacy === 'selected_friends') {
+      insertAllowed.run(world.id, fid);
+      insertMember.run(world.id, fid);
+    }
+    const pmRes = insertPm.run(req.user.id, fid, dmBody);
+    const msg = {
+      id: Number(pmRes.lastInsertRowid),
+      senderId: req.user.id,
+      receiverId: fid,
+      sender: {
+        id: req.user.id,
+        uid: req.user.uid,
+        nickname: req.user.nickname,
+        avatarColor: req.user.avatar_color,
+      },
+      content: dmBody,
+      createdAt: nowStr,
+    };
+    createNotification({
+      userId: fid,
+      actorId: req.user.id,
+      worldId: world.id,
+      type: 'world_invite',
+      title: `${req.user.nickname} 给你分享了自定义世界「${world.name}」`,
+      body: note || `ID 码 ${world.code} · 点击即可进入探索与共建 ✨`,
+    });
+    pushToUsers([fid], { type: 'private_message', message: msg });
+    pushToUsers([fid], {
+      type: 'notification',
+      worldId: world.id,
+      title: `${req.user.nickname} 给你分享了世界「${world.name}」`,
+    });
+    sharedCount += 1;
+  }
+
+  if (sharedCount === 0) {
+    return res.status(400).json({ error: '所选用户中暂无有效好友' });
+  }
+
+  res.json({ ok: true, sharedCount });
 });
 
 // Join a Custom World by its ID code (enforces custom world privacy!)
